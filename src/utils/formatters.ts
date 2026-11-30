@@ -486,38 +486,6 @@ export function parseStudentExcelFile(
   };
 }
 
-export function parseDelimitedStudents(
-  raw: string,
-  existingRombels: string[] = []
-): Omit<Student, 'id' | 'roomId' | 'seatNumber' | 'participantNumber'>[] {
-  const lines = raw
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  const parsed: Omit<Student, 'id' | 'roomId' | 'seatNumber' | 'participantNumber'>[] = [];
-  for (const line of lines) {
-    const sep = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
-    const cols = line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
-    if (cols.length < 2) continue;
-    const firstLower = cols[0].toLowerCase();
-    const secondLower = cols[1].toLowerCase();
-    if (
-      (firstLower.includes('nis') || firstLower === 'no') &&
-      (secondLower.includes('nama') || secondLower.includes('name'))
-    ) {
-      continue;
-    }
-    const nisn = cols[0] || '-';
-    const name = cols[1] || 'Tanpa Nama';
-    const className = normalizeRombelName(cols[2] || '7.1', existingRombels);
-    const rawGender = (cols[3] || 'L').toUpperCase();
-    const gender: 'L' | 'P' = rawGender.startsWith('P') || rawGender === 'W' ? 'P' : 'L';
-    parsed.push({ nisn, name, className, gender });
-  }
-  return parsed;
-}
-
 export function parseDelimitedSupervisors(raw: string): Omit<Supervisor, 'id'>[] {
   const lines = raw
     .split(/\r?\n/)

@@ -56,82 +56,6 @@ service cloud.firestore {
     }
 
     // --- Entity Validation Blueprints ---
-    function isValidSchoolMap(school) {
-      return school is map
-        && school.keys().hasAll([
-          'institutionHeader', 'departmentHeader', 'schoolName', 'nss', 'nis', 'npsn',
-          'accreditation', 'address', 'city', 'principalName', 'principalNip',
-          'logoDataUrl', 'pemkabLogoDataUrl', 'principalSignatureDataUrl', 'schoolStampDataUrl'
-        ])
-        && school.keys().hasOnly([
-          'institutionHeader', 'departmentHeader', 'schoolName', 'nss', 'nis', 'npsn',
-          'accreditation', 'address', 'city', 'principalName', 'principalNip',
-          'logoDataUrl', 'pemkabLogoDataUrl', 'principalSignatureDataUrl', 'schoolStampDataUrl'
-        ])
-        && isValidStr(school.institutionHeader, 0, 200)
-        && isValidStr(school.departmentHeader, 0, 200)
-        && isValidStr(school.schoolName, 0, 200)
-        && isValidStr(school.nss, 0, 50)
-        && isValidStr(school.nis, 0, 50)
-        && isValidStr(school.npsn, 0, 50)
-        && isValidStr(school.accreditation, 0, 100)
-        && isValidStr(school.address, 0, 400)
-        && isValidStr(school.city, 0, 100)
-        && isValidStr(school.principalName, 0, 150)
-        && isValidStr(school.principalNip, 0, 60)
-        && isValidStr(school.logoDataUrl, 0, 200000)
-        && isValidStr(school.pemkabLogoDataUrl, 0, 200000)
-        && isValidStr(school.principalSignatureDataUrl, 0, 200000)
-        && isValidStr(school.schoolStampDataUrl, 0, 200000);
-    }
-
-    function isValidExamMap(exam) {
-      return exam is map
-        && exam.keys().hasAll([
-          'examType', 'examTitle', 'shortTitle', 'academicYear', 'semester',
-          'startDate', 'endDate', 'skNumber', 'skDate', 'skPlace',
-          'paperSize', 'participantNumberPrefix', 'tataTertib'
-        ])
-        && exam.keys().hasOnly([
-          'examType', 'examTitle', 'shortTitle', 'academicYear', 'semester',
-          'startDate', 'endDate', 'skNumber', 'skDate', 'skPlace',
-          'paperSize', 'participantNumberPrefix', 'tataTertib'
-        ])
-        && isValidStr(exam.examType, 1, 20)
-        && isValidStr(exam.examTitle, 0, 200)
-        && isValidStr(exam.shortTitle, 0, 50)
-        && isValidStr(exam.academicYear, 0, 30)
-        && exam.semester in ['Ganjil', 'Genap']
-        && isValidStr(exam.startDate, 0, 20)
-        && isValidStr(exam.endDate, 0, 20)
-        && isValidStr(exam.skNumber, 0, 100)
-        && isValidStr(exam.skDate, 0, 20)
-        && isValidStr(exam.skPlace, 0, 100)
-        && exam.paperSize in ['A4', 'F4']
-        && isValidStr(exam.participantNumberPrefix, 0, 30)
-        && isValidStringList(exam.tataTertib, 30);
-    }
-
-    function isValidSkMap(sk) {
-      return sk is map
-        && sk.keys().hasAll([
-          'menimbang', 'mengingat', 'memperhatikan',
-          'diktumPertama', 'diktumKedua', 'diktumKetiga', 'diktumKeempat', 'tembusan'
-        ])
-        && sk.keys().hasOnly([
-          'menimbang', 'mengingat', 'memperhatikan',
-          'diktumPertama', 'diktumKedua', 'diktumKetiga', 'diktumKeempat', 'tembusan'
-        ])
-        && isValidStringList(sk.menimbang, 20)
-        && isValidStringList(sk.mengingat, 20)
-        && isValidStr(sk.memperhatikan, 0, 500)
-        && isValidStr(sk.diktumPertama, 0, 1000)
-        && isValidStr(sk.diktumKedua, 0, 1000)
-        && isValidStr(sk.diktumKetiga, 0, 1000)
-        && isValidStr(sk.diktumKeempat, 0, 1000)
-        && isValidStringList(sk.tembusan, 20);
-    }
-
     function isValidWorkspace(data) {
       return data.keys().hasAll([
           'ownerId', 'school', 'exam', 'sk', 'rombels',
@@ -144,9 +68,9 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
-        && isValidSchoolMap(data.school)
-        && isValidExamMap(data.exam)
-        && isValidSkMap(data.sk)
+        && data.school is map && data.school.size() <= 30
+        && data.exam is map && data.exam.size() <= 30
+        && data.sk is map && data.sk.size() <= 20
         && isValidStringList(data.rombels, 50)
         && data.supervisorAssignments is map
         && data.supervisorAssignments.size() <= 1000
