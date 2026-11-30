@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
@@ -81,5 +82,10 @@ export async function testConnection(): Promise<void> {
 
 void testConnection();
 
-export { onAuthStateChanged, signInWithPopup, signOut };
+export {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+};
 export type { User };

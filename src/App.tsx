@@ -27,7 +27,6 @@ import {
   Award,
   BadgeCheck,
   LogOut,
-  Cloud,
 } from 'lucide-react';
 import { ExamAppData, NavSection } from './types/exam';
 import { createEmptyExamData, DEFAULT_EXAM_DATA, DEFAULT_ROMBELS } from './data/defaultData';
@@ -53,9 +52,7 @@ import { DocKartuPengawas } from './components/docs/DocKartuPengawas';
 import { LandingLoginPage } from './components/LandingLoginPage';
 import {
   auth,
-  googleProvider,
   onAuthStateChanged,
-  signInWithPopup,
   signOut,
   type User,
 } from './firebase';
@@ -133,7 +130,6 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<Error | null>(null);
-  const [connectingGoogle, setConnectingGoogle] = useState(false);
 
   const dataRef = useRef<ExamAppData>(data);
   dataRef.current = data;
@@ -160,14 +156,17 @@ export default function App() {
   // Observe Firebase Auth state
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
-      if (user && user.emailVerified) {
+      const hasPasswordProvider =
+        user?.providerData.some((p) => p.providerId === 'password') ?? false;
+      if (user && (user.emailVerified || hasPasswordProvider)) {
         setFirebaseUser(user);
         setIsAuthenticated(true);
       } else {
-        if (user && !user.emailVerified) {
+        if (user) {
           void signOut(auth);
         }
         setFirebaseUser(null);
+        setIsAuthenticated(false);
       }
     });
     return () => unsub();
@@ -285,26 +284,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleConnectGoogle = async () => {
-    setConnectingGoogle(true);
-    try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      if (!cred.user.emailVerified) {
-        await signOut(auth);
-        setSavedNotice('Email Google belum terverifikasi');
-        setTimeout(() => setSavedNotice(null), 3500);
-        return;
-      }
-      setSavedNotice('Terhubung ke Cloud Realtime');
-      setTimeout(() => setSavedNotice(null), 3000);
-    } catch {
-      setSavedNotice('Gagal menghubungkan akun Google');
-      setTimeout(() => setSavedNotice(null), 3500);
-    } finally {
-      setConnectingGoogle(false);
-    }
-  };
-
   const handleLogout = async () => {
     setMobileMenuOpen(false);
     if (firebaseUser) {
@@ -391,17 +370,6 @@ export default function App() {
           </p>
         )}
       </div>
-      {!firebaseUser && (
-        <button
-          type="button"
-          onClick={handleConnectGoogle}
-          disabled={connectingGoogle}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-[#061E52] bg-gradient-to-r from-[#FCD34D] to-[#F5B731] hover:from-[#FDE68A] hover:to-[#FCD34D] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-        >
-          <Cloud className="w-3.5 h-3.5" />
-          <span>{connectingGoogle ? 'Menghubungkan...' : 'Hubungkan Google'}</span>
-        </button>
-      )}
       <button
         type="button"
         onClick={handleLogout}

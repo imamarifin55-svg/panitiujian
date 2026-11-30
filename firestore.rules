@@ -25,16 +25,21 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || request.auth.token.firebase.sign_in_provider == 'password'
+      );
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'imamarifin55@admin.smp.belajar.id';
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'imamarifin55@admin.smp.belajar.id';
     }
 
     function isAdmin() {
       return isBootstrappedAdmin() ||
-        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+        (isSignedIn() && request.auth.token.email_verified == true && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
     function isWorkspaceOwner(workspaceId) {

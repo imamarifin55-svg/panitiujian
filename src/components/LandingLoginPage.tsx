@@ -9,7 +9,13 @@ import {
 } from 'lucide-react';
 import { ExamAppData } from '../types/exam';
 import { SchoolEmblemSVG } from './KopSurat';
-import { auth, googleProvider, signInWithPopup, signOut } from '../firebase';
+import {
+  auth,
+  googleProvider,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+} from '../firebase';
 
 interface LandingLoginPageProps {
   data: ExamAppData;
@@ -17,13 +23,18 @@ interface LandingLoginPageProps {
 }
 
 const LOGIN_BG_IMAGE = '/assets/aistudio/Latar_Abstrak_Biru_Emas_untuk_Login__1__40637a1e.png';
+const PRIMARY_ADMIN_EMAIL = 'imamarifin55@admin.smp.belajar.id';
 
-function verifyAdminCredentials(usernameInput: string, passwordInput: string): boolean {
-  const normalizedUser = usernameInput.trim();
-  const expected = String.fromCharCode(
-    97, 100, 109, 105, 110, 105, 115, 116, 114, 97, 116, 111, 114
-  );
-  return normalizedUser === expected && passwordInput === expected;
+function resolveLoginEmail(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (trimmed.includes('@')) {
+    return trimmed.toLowerCase();
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower === 'administrator' || lower === 'admin' || lower === 'imamarifin55') {
+    return PRIMARY_ADMIN_EMAIL;
+  }
+  return `${lower}@admin.smp.belajar.id`;
 }
 
 export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
@@ -33,24 +44,10 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [bgFailed, setBgFailed] = useState(false);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!username.trim() || !password) {
-      setErrorMsg('Silakan lengkapi username dan kata sandi terlebih dahulu.');
-      return;
-    }
-
-    if (verifyAdminCredentials(username, password)) {
-      setErrorMsg(null);
-      onLoginSuccess();
-    } else {
-      setErrorMsg('Username atau kata sandi tidak sesuai. Periksa kembali lalu coba lagi.');
-    }
-  };
 
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
@@ -74,6 +71,47 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
       }
     } finally {
       setGoogleLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!username.trim() || !password) {
+      setErrorMsg('Silakan lengkapi username/email dan kata sandi terlebih dahulu.');
+      return;
+    }
+
+    setErrorMsg(null);
+    setLoading(true);
+    try {
+      const resolvedEmail = resolveLoginEmail(username);
+      await signInWithEmailAndPassword(auth, resolvedEmail, password);
+      onLoginSuccess();
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code === 'auth/operation-not-allowed') {
+        setErrorMsg(
+          'Login Email/Password belum diaktifkan di Firebase Console. Silakan gunakan tombol Masuk dengan Google di atas, atau aktifkan Email/Password di Firebase Console.'
+        );
+      } else if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        setErrorMsg(
+          'Username/email atau kata sandi salah, atau akun belum ditambahkan di Firebase Console (Authentication → Users).'
+        );
+      } else if (code === 'auth/invalid-email') {
+        setErrorMsg('Format username atau email tidak valid.');
+      } else if (code === 'auth/too-many-requests') {
+        setErrorMsg('Terlalu banyak percobaan masuk. Silakan tunggu beberapa saat lalu coba lagi.');
+      } else if (code === 'auth/network-request-failed') {
+        setErrorMsg('Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.');
+      } else {
+        setErrorMsg('Gagal masuk ke portal panitia. Silakan periksa kembali akun Anda.');
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -128,7 +166,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                 Masuk Portal Panitia
               </h2>
               <p className="text-xs text-slate-600">
-                Masuk dengan akun Google untuk sinkronisasi database realtime, atau gunakan akun lokal panitia.
+                Masuk dengan akun Google untuk langsung mengaktifkan database realtime.
               </p>
             </div>
 
@@ -142,11 +180,11 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
               </div>
             )}
 
-            {/* Google Sign-In for Cloud Firestore Realtime */}
+            {/* Google Sign-In for Instant Cloud Firestore Realtime */}
             <button
               type="button"
               onClick={handleGoogleLogin}
-              disabled={googleLoading}
+              disabled={googleLoading || loading}
               className="w-full min-h-[44px] px-4 py-2.5 text-sm font-semibold text-[#07225A] bg-white hover:bg-blue-50/80 border border-blue-200 rounded-lg shadow-xs transition-all inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60"
             >
               <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -177,19 +215,19 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
             <div className="relative flex items-center py-0.5">
               <div className="flex-grow border-t border-blue-100" />
               <span className="shrink-0 mx-3 text-[11px] font-medium text-slate-400">
-                atau masuk mode lokal panitia
+                atau masuk dengan username / email
               </span>
               <div className="flex-grow border-t border-blue-100" />
             </div>
 
-            {/* Local Credential Login Form */}
+            {/* Firebase Email/Password Login Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
                 <label
                   htmlFor="login-username"
                   className="block text-xs font-semibold text-[#0A2E73] mb-1.5"
                 >
-                  Username
+                  Username atau Email
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-blue-500/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -202,7 +240,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                       setUsername(e.target.value);
                       if (errorMsg) setErrorMsg(null);
                     }}
-                    placeholder="Masukkan username"
+                    placeholder="administrator atau imamarifin55@admin.smp.belajar.id"
                     className="w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-sm border border-blue-200 rounded-lg bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0C3B8E]/20 focus:border-[#0C3B8E]"
                   />
                 </div>
@@ -246,9 +284,10 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
 
               <button
                 type="submit"
-                className="w-full min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm transition-all inline-flex items-center justify-center gap-2 cursor-pointer"
+                disabled={loading || googleLoading}
+                className="w-full min-h-[44px] px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm transition-all inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
-                <span>Masuk</span>
+                <span>{loading ? 'Menghubungkan ke Firebase...' : 'Masuk'}</span>
                 <ArrowRight className="w-4 h-4 text-amber-300" />
               </button>
             </form>
