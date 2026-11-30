@@ -1,0 +1,6 @@
+{
+  "name": "SiPanitia Ujian - Administrasi Panitia Ujian Sekolah Terpadu",
+  "description": "Aplikasi terpadu pengelolaan dan cetak dokumen panitia ujian sekolah: SK Panitia, Kartu Panitia, Kartu Peserta, Jadwal Ujian, Jadwal Pengawas, dan Daftar Hadir.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

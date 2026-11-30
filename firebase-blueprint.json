@@ -1,0 +1,528 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Root workspace document storing school identity, exam configuration, SK content, rombels, supervisor assignments, grades, and homeroom teachers for an exam committee.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "school": {
+          "type": "object",
+          "description": "School header, codes (NSS/NIS/NPSN), principal details, and compressed emblem/signature/stamp data URLs."
+        },
+        "exam": {
+          "type": "object",
+          "description": "Exam title, dates, SK metadata, paper size, and exam rules list."
+        },
+        "sk": {
+          "type": "object",
+          "description": "Official SK Panitia clauses (menimbang, mengingat, memperhatikan, diktum, tembusan)."
+        },
+        "rombels": {
+          "type": "array",
+          "description": "Bounded list of class/rombel identifiers (max 50)."
+        },
+        "supervisorAssignments": {
+          "type": "object",
+          "description": "Map of scheduleId__roomId to assigned supervisorId."
+        },
+        "grades": {
+          "type": "object",
+          "description": "Map of subject__studentId to numeric score strings."
+        },
+        "homeroomTeachers": {
+          "type": "object",
+          "description": "Map of rombel name to homeroom teacher name and NIP."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "school",
+        "exam",
+        "sk",
+        "rombels",
+        "supervisorAssignments",
+        "grades",
+        "homeroomTeachers",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommitteeMember": {
+      "title": "CommitteeMember",
+      "description": "Exam committee personnel member belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "nip": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "rankOrPosition": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "role": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "duties": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "nip",
+        "rankOrPosition",
+        "role",
+        "duties",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Supervisor": {
+      "title": "Supervisor",
+      "description": "Exam room supervisor (guru pengawas) belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "nip": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "code",
+        "name",
+        "nip",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamRoom": {
+      "title": "ExamRoom",
+      "description": "Physical exam room belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "capacity": {
+          "type": "number"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "code",
+        "name",
+        "location",
+        "capacity",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Exam participant student record belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantNumber": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "nisn": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["L", "P"],
+          "maxLength": 2
+        },
+        "roomId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "seatNumber": {
+          "type": "number"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "participantNumber",
+        "nisn",
+        "name",
+        "className",
+        "gender",
+        "roomId",
+        "seatNumber",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamScheduleItem": {
+      "title": "ExamScheduleItem",
+      "description": "Scheduled subject exam session belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "session": {
+          "type": "number"
+        },
+        "startTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 15
+        },
+        "endTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 15
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "gradeScope": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "date",
+        "session",
+        "startTime",
+        "endTime",
+        "subject",
+        "gradeScope",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChampionCertificate": {
+      "title": "ChampionCertificate",
+      "description": "Class champion certificate record belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "certificateNumber": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "studentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "nisn": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "rankLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "averageScore": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "homeroomTeacher": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "homeroomNip": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "customNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "certificateNumber",
+        "studentName",
+        "nisn",
+        "className",
+        "rankLabel",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator marker document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Root exam committee workspace owned by an authenticated user."
+    },
+    "/workspaces/{workspaceId}/committee/{memberId}": {
+      "schema": { "$ref": "#/entities/CommitteeMember" },
+      "description": "Exam committee personnel subcollection."
+    },
+    "/workspaces/{workspaceId}/supervisors/{supervisorId}": {
+      "schema": { "$ref": "#/entities/Supervisor" },
+      "description": "Exam room supervisors subcollection."
+    },
+    "/workspaces/{workspaceId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ExamRoom" },
+      "description": "Exam rooms subcollection."
+    },
+    "/workspaces/{workspaceId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Exam participants subcollection."
+    },
+    "/workspaces/{workspaceId}/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ExamScheduleItem" },
+      "description": "Exam subject schedules subcollection."
+    },
+    "/workspaces/{workspaceId}/certificates/{certificateId}": {
+      "schema": { "$ref": "#/entities/ChampionCertificate" },
+      "description": "Class champion certificates subcollection."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin directory checked by security rules."
+    }
+  }
+}

@@ -1,0 +1,640 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  LayoutDashboard,
+  Building2,
+  Users,
+  UserCheck,
+  DoorOpen,
+  CalendarClock,
+  FileText,
+  IdCard,
+  CreditCard,
+  CalendarDays,
+  Grid2x2Check,
+  ClipboardCheck,
+  ClipboardList,
+  UsersRound,
+  FileSpreadsheet,
+  FileCheck2,
+  ArrowLeftRight,
+  BookOpenCheck,
+  Menu,
+  X,
+  Printer,
+  GraduationCap,
+  Save,
+  Check,
+  Award,
+  BadgeCheck,
+  LogOut,
+  Cloud,
+} from 'lucide-react';
+import { ExamAppData, NavSection } from './types/exam';
+import { createEmptyExamData, DEFAULT_EXAM_DATA, DEFAULT_ROMBELS } from './data/defaultData';
+import { OverviewPage } from './components/OverviewPage';
+import { SetupSchoolPage } from './components/SetupSchoolPage';
+import { CommitteePage } from './components/CommitteePage';
+import { SupervisorsPage } from './components/SupervisorsPage';
+import { RoomsStudentsPage } from './components/RoomsStudentsPage';
+import { SchedulePage } from './components/SchedulePage';
+import { DocSKPanitia } from './components/docs/DocSKPanitia';
+import { DocKartuPanitia } from './components/docs/DocKartuPanitia';
+import { DocKartuPeserta } from './components/docs/DocKartuPeserta';
+import { DocJadwalUjian } from './components/docs/DocJadwalUjian';
+import { DocJadwalPengawas } from './components/docs/DocJadwalPengawas';
+import { DocDaftarHadirPanitia } from './components/docs/DocDaftarHadirPanitia';
+import { DocDaftarHadirPengawas } from './components/docs/DocDaftarHadirPengawas';
+import { DocDaftarHadirPeserta } from './components/docs/DocDaftarHadirPeserta';
+import { DocDaftarNilai } from './components/docs/DocDaftarNilai';
+import { DocBeritaAcara } from './components/docs/DocBeritaAcara';
+import { DocCoverLaporan } from './components/docs/DocCoverLaporan';
+import { DocPiagamJuara } from './components/docs/DocPiagamJuara';
+import { DocKartuPengawas } from './components/docs/DocKartuPengawas';
+import { LandingLoginPage } from './components/LandingLoginPage';
+import {
+  auth,
+  googleProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from './firebase';
+import {
+  computeExamDataFingerprint,
+  createEmptyExistingIdsMap,
+  ExistingIdsMap,
+  subscribeToWorkspaceRealtime,
+  syncExamDataToFirestore,
+} from './services/examSync';
+
+const STORAGE_KEY = 'sipanitia_ujian_data_v1';
+
+interface NavItem {
+  id: NavSection;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  group: 'setup' | 'master' | 'docs';
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { id: 'overview', label: 'Beranda & Ringkasan', icon: LayoutDashboard, group: 'setup' },
+  { id: 'setup', label: 'Sekolah & Jenis Ujian', icon: Building2, group: 'setup' },
+
+  { id: 'committee', label: 'Data Panitia', icon: Users, group: 'master' },
+  { id: 'supervisors', label: 'Data Pengawas', icon: UserCheck, group: 'master' },
+  { id: 'rooms-students', label: 'Rombel, Ruang & Peserta', icon: DoorOpen, group: 'master' },
+  { id: 'schedules', label: 'Jadwal Pelajaran', icon: CalendarClock, group: 'master' },
+
+  { id: 'doc-sk', label: '1. SK Panitia', icon: FileText, group: 'docs' },
+  { id: 'doc-kartu-panitia', label: '2. Kartu Panitia', icon: IdCard, group: 'docs' },
+  { id: 'doc-kartu-peserta', label: '3. Kartu Peserta', icon: CreditCard, group: 'docs' },
+  { id: 'doc-kartu-pengawas', label: '4. Kartu Pengawas', icon: BadgeCheck, group: 'docs' },
+  { id: 'doc-jadwal-ujian', label: '5. Jadwal Ujian', icon: CalendarDays, group: 'docs' },
+  { id: 'doc-jadwal-pengawas', label: '6. Jadwal Pengawas', icon: Grid2x2Check, group: 'docs' },
+  { id: 'doc-hadir-panitia', label: '7. Hadir Panitia', icon: ClipboardCheck, group: 'docs' },
+  { id: 'doc-hadir-pengawas', label: '8. Hadir Pengawas', icon: ClipboardList, group: 'docs' },
+  { id: 'doc-hadir-peserta', label: '9. Hadir Peserta', icon: UsersRound, group: 'docs' },
+  { id: 'doc-daftar-nilai', label: '10. Daftar Nilai Siswa', icon: FileSpreadsheet, group: 'docs' },
+  { id: 'doc-ba-pelaksanaan', label: '11. BA Pelaksanaan Ujian', icon: FileCheck2, group: 'docs' },
+  { id: 'doc-ba-pengawas-panitia', label: '12. BA LJK → Panitia', icon: ArrowLeftRight, group: 'docs' },
+  { id: 'doc-ba-panitia-guru', label: '13. BA LJK → Guru Mapel', icon: ArrowLeftRight, group: 'docs' },
+  { id: 'doc-cover-laporan', label: '14. Cover Laporan', icon: BookOpenCheck, group: 'docs' },
+  { id: 'doc-piagam-juara', label: '15. Piagam Juara Kelas', icon: Award, group: 'docs' },
+];
+
+function loadInitialData(): ExamAppData {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_EXAM_DATA;
+    const parsed = JSON.parse(raw) as Partial<ExamAppData>;
+    if (!parsed.school || !parsed.exam) return DEFAULT_EXAM_DATA;
+    return {
+      ...DEFAULT_EXAM_DATA,
+      ...parsed,
+      school: {
+        ...DEFAULT_EXAM_DATA.school,
+        ...parsed.school,
+      },
+      rombels:
+        Array.isArray(parsed.rombels) && parsed.rombels.length > 0
+          ? parsed.rombels
+          : DEFAULT_ROMBELS,
+    };
+  } catch {
+    return DEFAULT_EXAM_DATA;
+  }
+}
+
+export default function App() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [data, setData] = useState<ExamAppData>(loadInitialData);
+  const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<Error | null>(null);
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
+
+  const dataRef = useRef<ExamAppData>(data);
+  dataRef.current = data;
+
+  const cloudReadyRef = useRef(false);
+  const localDirtyRef = useRef(false);
+  const localMutationSeqRef = useRef(0);
+  const syncInFlightRef = useRef(false);
+  const prevSyncedDataRef = useRef<ExamAppData | null>(null);
+  const existingIdsRef = useRef<ExistingIdsMap>(createEmptyExistingIdsMap());
+  const lastCloudFingerprintRef = useRef<string>('');
+
+  if (syncError) {
+    throw syncError;
+  }
+
+  // Wrapper for all user-triggered state updates so local mutations sync cleanly without echo loops
+  const updateExamData = useCallback((updater: React.SetStateAction<ExamAppData>) => {
+    localDirtyRef.current = true;
+    localMutationSeqRef.current += 1;
+    setData(updater);
+  }, []);
+
+  // Observe Firebase Auth state
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (user && user.emailVerified) {
+        setFirebaseUser(user);
+        setIsAuthenticated(true);
+      } else {
+        if (user && !user.emailVerified) {
+          void signOut(auth);
+        }
+        setFirebaseUser(null);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Subscribe to Cloud Firestore real-time updates whenever a verified Google user is signed in
+  useEffect(() => {
+    if (!firebaseUser) {
+      cloudReadyRef.current = false;
+      prevSyncedDataRef.current = null;
+      existingIdsRef.current = createEmptyExistingIdsMap();
+      lastCloudFingerprintRef.current = '';
+      return;
+    }
+
+    const uid = firebaseUser.uid;
+    cloudReadyRef.current = false;
+
+    const unsub = subscribeToWorkspaceRealtime(uid, {
+      getSeedData: () => dataRef.current,
+      onRemoteData: ({ data: remoteData, existingIds, fingerprint }) => {
+        existingIdsRef.current = existingIds;
+        cloudReadyRef.current = true;
+
+        const currentLocalFingerprint = computeExamDataFingerprint(uid, dataRef.current);
+        if (fingerprint === currentLocalFingerprint || fingerprint === lastCloudFingerprintRef.current) {
+          prevSyncedDataRef.current = remoteData;
+          lastCloudFingerprintRef.current = fingerprint;
+          return;
+        }
+
+        // If user just made a local edit waiting for debounce flush, don't clobber it
+        if (localDirtyRef.current) {
+          return;
+        }
+
+        prevSyncedDataRef.current = remoteData;
+        lastCloudFingerprintRef.current = fingerprint;
+        setData(remoteData);
+      },
+      onSyncState: () => {
+        // Sync state handled silently without cluttering UI
+      },
+      onError: (err) => {
+        setSyncError(err);
+      },
+    });
+
+    return () => {
+      cloudReadyRef.current = false;
+      unsub();
+    };
+  }, [firebaseUser]);
+
+  // Persist to localStorage on every data change
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [data]);
+
+  const flushSyncToCloud = useCallback(
+    async (targetData: ExamAppData): Promise<boolean> => {
+      if (!firebaseUser || !cloudReadyRef.current) return false;
+      if (syncInFlightRef.current) return false;
+
+      const mutationSeqAtStart = localMutationSeqRef.current;
+      syncInFlightRef.current = true;
+      let succeeded = false;
+      try {
+        const result = await syncExamDataToFirestore(
+          firebaseUser.uid,
+          targetData,
+          prevSyncedDataRef.current,
+          existingIdsRef.current
+        );
+        existingIdsRef.current = result.nextIds;
+        prevSyncedDataRef.current = result.normalizedData;
+        lastCloudFingerprintRef.current = result.fingerprint;
+
+        if (localMutationSeqRef.current === mutationSeqAtStart) {
+          localDirtyRef.current = false;
+        }
+        succeeded = true;
+        return true;
+      } catch (err) {
+        setSyncError(err instanceof Error ? err : new Error(String(err)));
+        return false;
+      } finally {
+        syncInFlightRef.current = false;
+        if (succeeded && localDirtyRef.current && cloudReadyRef.current) {
+          window.setTimeout(() => {
+            void flushSyncToCloud(dataRef.current);
+          }, 150);
+        }
+      }
+    },
+    [firebaseUser]
+  );
+
+  // Debounced auto-sync to Cloud Firestore when local changes occur
+  useEffect(() => {
+    if (!firebaseUser || !localDirtyRef.current || !cloudReadyRef.current) return;
+    const timer = window.setTimeout(() => {
+      void flushSyncToCloud(dataRef.current);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [data, firebaseUser, flushSyncToCloud]);
+
+  const handleLoginSuccess = () => {
+    setIsAuthenticated(true);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleConnectGoogle = async () => {
+    setConnectingGoogle(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (!cred.user.emailVerified) {
+        await signOut(auth);
+        setSavedNotice('Email Google belum terverifikasi');
+        setTimeout(() => setSavedNotice(null), 3500);
+        return;
+      }
+      setSavedNotice('Terhubung ke Cloud Realtime');
+      setTimeout(() => setSavedNotice(null), 3000);
+    } catch {
+      setSavedNotice('Gagal menghubungkan akun Google');
+      setTimeout(() => setSavedNotice(null), 3500);
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setMobileMenuOpen(false);
+    if (firebaseUser) {
+      try {
+        await signOut(auth);
+      } catch {
+        // Ignore signOut errors on teardown
+      }
+      setFirebaseUser(null);
+    }
+    setIsAuthenticated(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleManualSave = async () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+
+      if (firebaseUser && cloudReadyRef.current) {
+        const synced = await flushSyncToCloud(data);
+        setSavedNotice(synced ? `Tersimpan ke Cloud (${timeStr})` : `Tersimpan (${timeStr})`);
+      } else {
+        setSavedNotice(`Tersimpan (${timeStr})`);
+      }
+      setTimeout(() => setSavedNotice(null), 3000);
+    } catch {
+      setSavedNotice('Gagal menyimpan (penyimpanan penuh)');
+      setTimeout(() => setSavedNotice(null), 3500);
+    }
+  };
+
+  const handleNavigate = (section: NavSection) => {
+    setActiveSection(section);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const activeItem = NAV_ITEMS.find((i) => i.id === activeSection) ?? NAV_ITEMS[0];
+  const isDocPage = activeSection.startsWith('doc-');
+
+  const renderGroup = (groupKey: 'setup' | 'master' | 'docs', title: string) => (
+    <div className="space-y-1">
+      <p className="px-3 text-[11px] font-semibold text-sky-200/75 tracking-wide mb-1.5">
+        {title}
+      </p>
+      {NAV_ITEMS.filter((item) => item.group === groupKey).map((item) => {
+        const Icon = item.icon;
+        const active = activeSection === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => handleNavigate(item.id)}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 text-[13px] font-medium rounded-lg transition-all text-left whitespace-nowrap cursor-pointer ${
+              active
+                ? 'bg-gradient-to-r from-[#F5B731] to-[#E5A01D] text-[#061E52] font-semibold shadow-sm'
+                : 'text-blue-100/85 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#061E52]' : 'text-sky-300/85'}`} />
+            <span className="truncate">{item.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderSidebarFooter = () => (
+    <div className="p-4 bg-[#05173E]/85 border-t border-white/15 text-xs text-sky-200/85 space-y-2.5">
+      <div>
+        <p className="font-semibold text-white truncate">{data.school.schoolName}</p>
+        <p className="truncate mt-0.5 text-sky-200/80">
+          {data.exam.shortTitle} · TA {data.exam.academicYear}
+        </p>
+        {firebaseUser?.email && (
+          <p className="truncate mt-1 text-[11px] text-amber-200/90" title={firebaseUser.email}>
+            {firebaseUser.email}
+          </p>
+        )}
+      </div>
+      {!firebaseUser && (
+        <button
+          type="button"
+          onClick={handleConnectGoogle}
+          disabled={connectingGoogle}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-[#061E52] bg-gradient-to-r from-[#FCD34D] to-[#F5B731] hover:from-[#FDE68A] hover:to-[#FCD34D] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+        >
+          <Cloud className="w-3.5 h-3.5" />
+          <span>{connectingGoogle ? 'Menghubungkan...' : 'Hubungkan Google'}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={handleLogout}
+        className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-white/10 hover:bg-rose-500/25 border border-white/15 hover:border-rose-300/40 rounded-lg transition-colors cursor-pointer"
+      >
+        <LogOut className="w-3.5 h-3.5 text-amber-300" />
+        <span>Keluar</span>
+      </button>
+    </div>
+  );
+
+  if (!isAuthenticated) {
+    return <LandingLoginPage data={data} onLoginSuccess={handleLoginSuccess} />;
+  }
+
+  return (
+    <div className="min-h-screen flex bg-gradient-to-br from-[#EEF5FF] via-[#F6FAFF] to-[#E4EEFF] text-slate-900">
+      {/* Desktop Sidebar */}
+      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-gradient-to-b from-[#061E52] via-[#0A2F76] to-[#07225A] text-white border-r border-[#12429C] z-30 shadow-lg">
+        <div className="relative h-16 px-5 flex items-center gap-2.5 border-b border-white/10 shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#FCD34D] via-[#F5B731] to-[#D97706] text-[#061E52] flex items-center justify-center shrink-0 shadow-sm">
+            <GraduationCap className="w-4 h-4" />
+          </div>
+          <span className="font-display font-bold text-base tracking-tight text-white whitespace-nowrap">
+            SiPanitia Ujian
+          </span>
+          <div className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#F5B731] via-[#FDE68A] to-transparent" />
+        </div>
+
+        <nav className="flex-1 overflow-y-auto theme-sidebar-scroll px-3 py-5 space-y-6">
+          {renderGroup('setup', 'Pengaturan Awal')}
+          {renderGroup('master', 'Master Data Terpadu')}
+          {renderGroup('docs', 'Dokumen Siap Cetak')}
+        </nav>
+
+        {renderSidebarFooter()}
+      </aside>
+
+      {/* Mobile Drawer Overlay */}
+      {mobileMenuOpen && (
+        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-[#041438]/55 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] bg-gradient-to-b from-[#061E52] via-[#0A2F76] to-[#07225A] text-white h-full flex flex-col border-r border-[#12429C] z-10 shadow-xl">
+            <div className="relative h-16 px-4 flex items-center justify-between border-b border-white/10 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#FCD34D] via-[#F5B731] to-[#D97706] text-[#061E52] flex items-center justify-center shadow-sm">
+                  <GraduationCap className="w-4 h-4" />
+                </div>
+                <span className="font-display font-bold text-base text-white">
+                  SiPanitia Ujian
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-2 text-sky-200 hover:text-white rounded-lg"
+                aria-label="Tutup menu"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <div className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-[#F5B731] via-[#FDE68A] to-transparent" />
+            </div>
+            <nav className="flex-1 overflow-y-auto theme-sidebar-scroll px-3 py-4 space-y-6">
+              {renderGroup('setup', 'Pengaturan Awal')}
+              {renderGroup('master', 'Master Data Terpadu')}
+              {renderGroup('docs', 'Dokumen Siap Cetak')}
+            </nav>
+            {renderSidebarFooter()}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+        {/* Top Bar */}
+        <header className="no-print sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-blue-200/80 shadow-[0_1px_3px_rgba(7,34,90,0.05)]">
+          <div className="h-[3px] w-full bg-gradient-to-r from-[#07225A] via-[#1552BF] to-[#F5B731]" />
+          <div className="h-[61px] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2 -ml-2 text-[#0A2E73] hover:bg-blue-50 rounded-lg"
+                aria-label="Buka menu navigasi"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-2 text-sm min-w-0">
+                <span className="text-[#0C3B8E]/75 font-medium hidden sm:inline whitespace-nowrap">
+                  {data.exam.shortTitle}
+                </span>
+                <span className="text-amber-500 hidden sm:inline" aria-hidden="true">
+                  /
+                </span>
+                <span className="font-semibold text-[#07225A] truncate">{activeItem.label}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleManualSave()}
+                className={`px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                  savedNotice
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                    : 'bg-white text-[#0A2E73] border-blue-200 hover:bg-blue-50'
+                }`}
+                title="Simpan seluruh perubahan data"
+              >
+                {savedNotice ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>{savedNotice}</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-3.5 h-3.5 text-[#0C3B8E]" />
+                    <span>Simpan</span>
+                  </>
+                )}
+              </button>
+
+              {isDocPage ? (
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm transition-all inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-amber-300" /> Cetak Dokumen
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('doc-sk')}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm transition-all whitespace-nowrap cursor-pointer"
+                >
+                  Lihat Dokumen Cetak
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-blue-200 rounded-lg hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                title="Keluar ke halaman login"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* Viewport */}
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto print-only-container">
+          {activeSection === 'overview' && (
+            <OverviewPage data={data} onNavigate={handleNavigate} />
+          )}
+          {activeSection === 'setup' && (
+            <SetupSchoolPage
+              data={data}
+              onUpdate={updateExamData}
+              onSave={() => void handleManualSave()}
+              onResetSample={() => updateExamData(DEFAULT_EXAM_DATA)}
+              onClearAll={() => updateExamData(createEmptyExamData())}
+              onImportJson={(imported) => updateExamData(imported)}
+            />
+          )}
+          {activeSection === 'committee' && (
+            <CommitteePage data={data} onUpdate={updateExamData} />
+          )}
+          {activeSection === 'supervisors' && (
+            <SupervisorsPage data={data} onUpdate={updateExamData} />
+          )}
+          {activeSection === 'rooms-students' && (
+            <RoomsStudentsPage data={data} onUpdate={updateExamData} />
+          )}
+          {activeSection === 'schedules' && (
+            <SchedulePage data={data} onUpdate={updateExamData} />
+          )}
+
+          {activeSection === 'doc-sk' && <DocSKPanitia data={data} onUpdate={updateExamData} />}
+          {activeSection === 'doc-kartu-panitia' && <DocKartuPanitia data={data} />}
+          {activeSection === 'doc-kartu-peserta' && <DocKartuPeserta data={data} />}
+          {activeSection === 'doc-jadwal-ujian' && <DocJadwalUjian data={data} />}
+          {activeSection === 'doc-jadwal-pengawas' && (
+            <DocJadwalPengawas data={data} onUpdate={updateExamData} />
+          )}
+          {activeSection === 'doc-hadir-panitia' && <DocDaftarHadirPanitia data={data} />}
+          {activeSection === 'doc-hadir-pengawas' && <DocDaftarHadirPengawas data={data} />}
+          {activeSection === 'doc-hadir-peserta' && <DocDaftarHadirPeserta data={data} />}
+          {activeSection === 'doc-daftar-nilai' && (
+            <DocDaftarNilai
+              data={data}
+              onUpdate={updateExamData}
+              onSave={() => void handleManualSave()}
+            />
+          )}
+          {activeSection === 'doc-ba-pelaksanaan' && (
+            <DocBeritaAcara
+              data={data}
+              activeTab="pelaksanaan"
+              onSwitchTab={handleNavigate}
+            />
+          )}
+          {activeSection === 'doc-ba-pengawas-panitia' && (
+            <DocBeritaAcara
+              data={data}
+              activeTab="pengawas-panitia"
+              onSwitchTab={handleNavigate}
+            />
+          )}
+          {activeSection === 'doc-ba-panitia-guru' && (
+            <DocBeritaAcara
+              data={data}
+              activeTab="panitia-guru"
+              onSwitchTab={handleNavigate}
+            />
+          )}
+          {activeSection === 'doc-cover-laporan' && <DocCoverLaporan data={data} />}
+          {activeSection === 'doc-piagam-juara' && (
+            <DocPiagamJuara
+              data={data}
+              onUpdate={updateExamData}
+              onSave={() => void handleManualSave()}
+            />
+          )}
+          {activeSection === 'doc-kartu-pengawas' && <DocKartuPengawas data={data} />}
+        </main>
+      </div>
+    </div>
+  );
+}

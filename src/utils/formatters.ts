@@ -1,0 +1,544 @@
+import * as XLSX from 'xlsx';
+import { ExamRoom, ExamScheduleItem, Student, Supervisor } from '../types/exam';
+
+const DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const MONTHS_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+export function formatDateIndo(isoDate: string, withDay = false): string {
+  if (!isoDate) return '-';
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return isoDate;
+  const [y, m, d] = parts;
+  const dt = new Date(y, m - 1, d);
+  const dayName = DAYS_ID[dt.getDay()];
+  const monthName = MONTHS_ID[m - 1] ?? '';
+  const base = `${d} ${monthName} ${y}`;
+  return withDay ? `${dayName}, ${base}` : base;
+}
+
+export function getDayNameIndo(isoDate: string): string {
+  if (!isoDate) return '-';
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return '-';
+  const [y, m, d] = parts;
+  const dt = new Date(y, m - 1, d);
+  return DAYS_ID[dt.getDay()] ?? '-';
+}
+
+export function getUniqueScheduleDates(schedules: ExamScheduleItem[]): string[] {
+  const set = new Set<string>();
+  schedules.forEach((s) => {
+    if (s.date) set.add(s.date);
+  });
+  return Array.from(set).sort();
+}
+
+export function sortSchedules(schedules: ExamScheduleItem[]): ExamScheduleItem[] {
+  return [...schedules].sort((a, b) => {
+    if (a.date !== b.date) return a.date.localeCompare(b.date);
+    if (a.session !== b.session) return a.session - b.session;
+    return a.startTime.localeCompare(b.startTime);
+  });
+}
+
+export function addMinutesToTime(hhmm: string, minutesToAdd: number): string {
+  const [h, m] = (hhmm || '09:00').split(':').map(Number);
+  if (isNaN(h) || isNaN(m)) return hhmm;
+  const total = h * 60 + m + minutesToAdd;
+  const nh = ((Math.floor(total / 60) % 24) + 24) % 24;
+  const nm = ((total % 60) + 60) % 60;
+  return `${String(nh).padStart(2, '0')}:${String(nm).padStart(2, '0')}`;
+}
+
+export function generateId(prefix = 'id'): string {
+  return `${prefix}_${Math.random().toString(36).slice(2, 9)}_${Date.now().toString(36)}`;
+}
+
+export function getAssignmentKey(scheduleId: string, roomId: string): string {
+  return `${scheduleId}__${roomId}`;
+}
+
+export interface SupervisorConflict {
+  scheduleId: string;
+  supervisorId: string;
+  roomIds: string[];
+}
+
+export function detectSupervisorConflicts(
+  schedules: ExamScheduleItem[],
+  rooms: ExamRoom[],
+  assignments: Record<string, string>
+): SupervisorConflict[] {
+  const conflicts: SupervisorConflict[] = [];
+
+  for (const sch of schedules) {
+    const bySup: Record<string, string[]> = {};
+    for (const room of rooms) {
+      const key = getAssignmentKey(sch.id, room.id);
+      const supId = assignments[key];
+      if (!supId) continue;
+      if (!bySup[supId]) bySup[supId] = [];
+      bySup[supId].push(room.id);
+    }
+    for (const [supervisorId, roomIds] of Object.entries(bySup)) {
+      if (roomIds.length > 1) {
+        conflicts.push({
+          scheduleId: sch.id,
+          supervisorId,
+          roomIds,
+        });
+      }
+    }
+  }
+  return conflicts;
+}
+
+export function autoAssignSupervisors(
+  schedules: ExamScheduleItem[],
+  rooms: ExamRoom[],
+  supervisors: Supervisor[]
+): Record<string, string> {
+  if (supervisors.length === 0 || rooms.length === 0 || schedules.length === 0) {
+    return {};
+  }
+  const sorted = sortSchedules(schedules);
+  const result: Record<string, string> = {};
+  const dutyCount: Record<string, number> = {};
+  supervisors.forEach((s) => {
+    dutyCount[s.id] = 0;
+  });
+
+  sorted.forEach((sch, schIndex) => {
+    const usedInSession = new Set<string>();
+    rooms.forEach((room, roomIndex) => {
+      const candidates = [...supervisors]
+        .filter((s) => !usedInSession.has(s.id))
+        .sort((a, b) => {
+          const diff = (dutyCount[a.id] ?? 0) - (dutyCount[b.id] ?? 0);
+          if (diff !== 0) return diff;
+          const aRot = (supervisors.indexOf(a) + schIndex + roomIndex) % supervisors.length;
+          const bRot = (supervisors.indexOf(b) + schIndex + roomIndex) % supervisors.length;
+          return aRot - bRot;
+        });
+
+      const chosen = candidates[0];
+      if (chosen) {
+        result[getAssignmentKey(sch.id, room.id)] = chosen.id;
+        usedInSession.add(chosen.id);
+        dutyCount[chosen.id] = (dutyCount[chosen.id] ?? 0) + 1;
+      }
+    });
+  });
+
+  return result;
+}
+
+export function extractGradeLevel(className: string): string {
+  const cleaned = className
+    .trim()
+    .toUpperCase()
+    .replace(/^(KELAS|KLS)\s+/i, '');
+  if (!cleaned) return 'Lainnya';
+  const match = cleaned.match(/^(XII|XI|X|IX|VIII|VII|VI|IV|V|III|II|I|\d+)/);
+  if (match) return match[1];
+  return cleaned.split(/[\s\-./]+/)[0] || cleaned;
+}
+
+export function normalizeRombelName(raw: string, existingRombels: string[]): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^(kelas|kls)\.?\s*/i, '')
+    .replace(/,/g, '.')
+    .replace(/\s+/g, ' ');
+  if (!cleaned) return existingRombels[0] ?? '7.1';
+  const matched = existingRombels.find(
+    (r) => r.toLowerCase() === cleaned.toLowerCase()
+  );
+  return matched ?? cleaned;
+}
+
+function finalizeRoomAssignments(
+  roomBuckets: Record<string, Student[]>,
+  rooms: ExamRoom[],
+  prefix: string
+): Student[] {
+  const cleanPrefix = prefix.trim() || '26';
+  const result: Student[] = [];
+  let globalSeq = 0;
+
+  rooms.forEach((room, roomIdx) => {
+    const list = roomBuckets[room.id] ?? [];
+    const roomNum = String(roomIdx + 1).padStart(2, '0');
+    list.forEach((student, seatIdx) => {
+      globalSeq += 1;
+      const seqNum = String(globalSeq).padStart(3, '0');
+      result.push({
+        ...student,
+        roomId: room.id,
+        seatNumber: seatIdx + 1,
+        participantNumber: `${cleanPrefix}-${roomNum}-${seqNum}`,
+      });
+    });
+  });
+
+  return result;
+}
+
+export function autoDistributeStudents(
+  students: Student[],
+  rooms: ExamRoom[],
+  prefix: string,
+  mode: 'sequential' | 'by-class' = 'sequential'
+): Student[] {
+  if (rooms.length === 0 || students.length === 0) return students;
+
+  const ordered = [...students].sort((a, b) => {
+    if (mode === 'by-class') {
+      const c = a.className.localeCompare(b.className);
+      if (c !== 0) return c;
+    }
+    return a.name.localeCompare(b.name);
+  });
+
+  const buckets: Record<string, Student[]> = {};
+  rooms.forEach((r) => {
+    buckets[r.id] = [];
+  });
+
+  let roomIdx = 0;
+  ordered.forEach((student) => {
+    while (
+      roomIdx < rooms.length - 1 &&
+      buckets[rooms[roomIdx].id].length >= rooms[roomIdx].capacity
+    ) {
+      roomIdx += 1;
+    }
+    buckets[rooms[roomIdx].id].push(student);
+  });
+
+  return finalizeRoomAssignments(buckets, rooms, prefix);
+}
+
+/**
+ * Campur 2 Tingkat 50% : 50% dengan posisi meja selang-seling (Meja 1: A, Meja 2: B, dst.).
+ * Siswa di luar gradeA/gradeB (jika ada) ditempatkan ke sisa kursi/ruang berikutnya.
+ */
+export function autoDistributeMixedTwoGroups(
+  students: Student[],
+  rooms: ExamRoom[],
+  prefix: string,
+  gradeA: string,
+  gradeB: string,
+  spreadEvenly = true
+): Student[] {
+  if (rooms.length === 0 || students.length === 0) return students;
+
+  const sortFn = (a: Student, b: Student) => {
+    const c = a.className.localeCompare(b.className);
+    return c !== 0 ? c : a.name.localeCompare(b.name);
+  };
+
+  const groupA = students.filter((s) => extractGradeLevel(s.className) === gradeA).sort(sortFn);
+  const groupB = students.filter((s) => extractGradeLevel(s.className) === gradeB).sort(sortFn);
+  const others = students
+    .filter((s) => {
+      const g = extractGradeLevel(s.className);
+      return g !== gradeA && g !== gradeB;
+    })
+    .sort(sortFn);
+
+  const buckets: Record<string, Student[]> = {};
+  rooms.forEach((r) => {
+    buckets[r.id] = [];
+  });
+
+  // Interleave groupA & groupB into paired sequence [A1, B1, A2, B2, ...]
+  const interleavedPair: Student[] = [];
+  let iA = 0;
+  let iB = 0;
+  while (iA < groupA.length || iB < groupB.length) {
+    if (iA < groupA.length) interleavedPair.push(groupA[iA++]);
+    if (iB < groupB.length) interleavedPair.push(groupB[iB++]);
+  }
+
+  if (spreadEvenly && others.length === 0) {
+    // Distribute A and B evenly across all rooms while keeping 50:50 alternating seats per room
+    const totalRooms = rooms.length;
+    const perRoomA = Math.ceil(groupA.length / totalRooms);
+    const perRoomB = Math.ceil(groupB.length / totalRooms);
+    let idxA = 0;
+    let idxB = 0;
+
+    rooms.forEach((room) => {
+      const roomList: Student[] = [];
+      let countA = 0;
+      let countB = 0;
+      while (roomList.length < room.capacity && (idxA < groupA.length || idxB < groupB.length)) {
+        const canA = idxA < groupA.length && countA < perRoomA;
+        const canB = idxB < groupB.length && countB < perRoomB;
+        if (!canA && !canB) break;
+        if (canA) {
+          roomList.push(groupA[idxA++]);
+          countA += 1;
+        }
+        if (roomList.length < room.capacity && canB) {
+          roomList.push(groupB[idxB++]);
+          countB += 1;
+        }
+      }
+      buckets[room.id] = roomList;
+    });
+
+    // Overflow fallback if any room hit capacity early
+    const leftovers = [...groupA.slice(idxA), ...groupB.slice(idxB)];
+    let rIdx = 0;
+    leftovers.forEach((stu) => {
+      while (rIdx < rooms.length - 1 && buckets[rooms[rIdx].id].length >= rooms[rIdx].capacity) {
+        rIdx += 1;
+      }
+      buckets[rooms[rIdx].id].push(stu);
+    });
+  } else {
+    // Fill rooms sequentially with interleaved A & B pairs first, then remaining others
+    let roomIdx = 0;
+    const combined = [...interleavedPair, ...others];
+    combined.forEach((stu) => {
+      while (
+        roomIdx < rooms.length - 1 &&
+        buckets[rooms[roomIdx].id].length >= rooms[roomIdx].capacity
+      ) {
+        roomIdx += 1;
+      }
+      buckets[rooms[roomIdx].id].push(stu);
+    });
+  }
+
+  return finalizeRoomAssignments(buckets, rooms, prefix);
+}
+
+/**
+ * Campur semua tingkat merata (round-robin selang-seling) ke seluruh ruang.
+ */
+export function autoDistributeMixedAllGrades(
+  students: Student[],
+  rooms: ExamRoom[],
+  prefix: string
+): Student[] {
+  if (rooms.length === 0 || students.length === 0) return students;
+
+  const byGrade: Record<string, Student[]> = {};
+  students.forEach((s) => {
+    const g = extractGradeLevel(s.className);
+    if (!byGrade[g]) byGrade[g] = [];
+    byGrade[g].push(s);
+  });
+
+  const gradeKeys = Object.keys(byGrade).sort();
+  gradeKeys.forEach((g) => {
+    byGrade[g].sort((a, b) => {
+      const c = a.className.localeCompare(b.className);
+      return c !== 0 ? c : a.name.localeCompare(b.name);
+    });
+  });
+
+  const interleaved: Student[] = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const g of gradeKeys) {
+      const next = byGrade[g].shift();
+      if (next) {
+        interleaved.push(next);
+        added = true;
+      }
+    }
+  }
+
+  const buckets: Record<string, Student[]> = {};
+  rooms.forEach((r) => {
+    buckets[r.id] = [];
+  });
+
+  let roomIdx = 0;
+  interleaved.forEach((stu) => {
+    while (
+      roomIdx < rooms.length - 1 &&
+      buckets[rooms[roomIdx].id].length >= rooms[roomIdx].capacity
+    ) {
+      roomIdx += 1;
+    }
+    buckets[rooms[roomIdx].id].push(stu);
+  });
+
+  return finalizeRoomAssignments(buckets, rooms, prefix);
+}
+
+export function downloadStudentExcelTemplate(rombels: string[]): void {
+  const sampleRows = [
+    { No: 1, NISN: '009124001', 'Nama Lengkap': 'Aditya Pratama Putra', Rombel: rombels[0] ?? '7.1', 'L/P': 'L' },
+    { No: 2, NISN: '009124002', 'Nama Lengkap': 'Aisyah Zahra Ramadhani', Rombel: rombels[1] ?? '7.2', 'L/P': 'P' },
+    { No: 3, NISN: '008124003', 'Nama Lengkap': 'Bagas Saputra Wijaya', Rombel: rombels[4] ?? '8.1', 'L/P': 'L' },
+    { No: 4, NISN: '007124004', 'Nama Lengkap': 'Citra Kirana Dewi', Rombel: rombels[8] ?? '9.1', 'L/P': 'P' },
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const wsData = XLSX.utils.json_to_sheet(sampleRows);
+  wsData['!cols'] = [
+    { wch: 6 },
+    { wch: 16 },
+    { wch: 32 },
+    { wch: 12 },
+    { wch: 8 },
+  ];
+  // Force text format on Rombel and NISN cells in sample rows
+  for (let r = 1; r <= sampleRows.length; r++) {
+    const nisCell = wsData[XLSX.utils.encode_cell({ r, c: 1 })];
+    if (nisCell) nisCell.t = 's';
+    const rombelCell = wsData[XLSX.utils.encode_cell({ r, c: 3 })];
+    if (rombelCell) {
+      rombelCell.t = 's';
+      rombelCell.z = '@';
+    }
+  }
+  XLSX.utils.book_append_sheet(wb, wsData, 'Data Peserta');
+
+  const rombelRows = rombels.map((r, idx) => ({
+    No: idx + 1,
+    'Nama Rombel': r,
+    Tingkat: extractGradeLevel(r),
+  }));
+  const wsRombel = XLSX.utils.json_to_sheet(rombelRows);
+  wsRombel['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 12 }];
+  XLSX.utils.book_append_sheet(wb, wsRombel, 'Daftar Rombel');
+
+  XLSX.writeFile(wb, 'Template_Impor_Peserta_Ujian.xlsx');
+}
+
+export interface ParsedExcelStudentsResult {
+  students: Omit<Student, 'id' | 'roomId' | 'seatNumber' | 'participantNumber'>[];
+  detectedRombels: string[];
+}
+
+export function parseStudentExcelFile(
+  buffer: ArrayBuffer,
+  existingRombels: string[]
+): ParsedExcelStudentsResult {
+  const wb = XLSX.read(buffer, { type: 'array' });
+  const firstSheetName = wb.SheetNames[0];
+  if (!firstSheetName) {
+    return { students: [], detectedRombels: [] };
+  }
+  const sheet = wb.Sheets[firstSheetName];
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    defval: '',
+    raw: false,
+  });
+
+  const students: Omit<Student, 'id' | 'roomId' | 'seatNumber' | 'participantNumber'>[] = [];
+  const rombelSet = new Set<string>();
+
+  for (const row of rows) {
+    const entries = Object.entries(row);
+    const findVal = (keywords: string[]): string => {
+      for (const [k, v] of entries) {
+        const kl = k.trim().toLowerCase();
+        if (keywords.some((kw) => kl.includes(kw))) {
+          return String(v ?? '').trim();
+        }
+      }
+      return '';
+    };
+
+    const name = findVal(['nama lengkap', 'nama siswa', 'nama peserta', 'nama']);
+    if (!name) continue;
+
+    const nisn = findVal(['nisn', 'nis', 'nomor induk']) || '-';
+    const rawRombel = findVal(['rombel', 'kelas', 'kls']);
+    const className = normalizeRombelName(rawRombel, existingRombels);
+    const rawGender = (findVal(['l/p', 'jk', 'jenis kelamin', 'kelamin', 'gender']) || 'L').toUpperCase();
+    const gender: 'L' | 'P' = rawGender.startsWith('P') || rawGender === 'W' ? 'P' : 'L';
+
+    rombelSet.add(className);
+    students.push({
+      nisn,
+      name,
+      className,
+      gender,
+    });
+  }
+
+  return {
+    students,
+    detectedRombels: Array.from(rombelSet),
+  };
+}
+
+export function parseDelimitedStudents(
+  raw: string,
+  existingRombels: string[] = []
+): Omit<Student, 'id' | 'roomId' | 'seatNumber' | 'participantNumber'>[] {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const parsed: Omit<Student, 'id' | 'roomId' | 'seatNumber' | 'participantNumber'>[] = [];
+  for (const line of lines) {
+    const sep = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
+    const cols = line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+    if (cols.length < 2) continue;
+    const firstLower = cols[0].toLowerCase();
+    const secondLower = cols[1].toLowerCase();
+    if (
+      (firstLower.includes('nis') || firstLower === 'no') &&
+      (secondLower.includes('nama') || secondLower.includes('name'))
+    ) {
+      continue;
+    }
+    const nisn = cols[0] || '-';
+    const name = cols[1] || 'Tanpa Nama';
+    const className = normalizeRombelName(cols[2] || '7.1', existingRombels);
+    const rawGender = (cols[3] || 'L').toUpperCase();
+    const gender: 'L' | 'P' = rawGender.startsWith('P') || rawGender === 'W' ? 'P' : 'L';
+    parsed.push({ nisn, name, className, gender });
+  }
+  return parsed;
+}
+
+export function parseDelimitedSupervisors(raw: string): Omit<Supervisor, 'id'>[] {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const parsed: Omit<Supervisor, 'id'>[] = [];
+  lines.forEach((line, idx) => {
+    const sep = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
+    const cols = line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ''));
+    if (cols.length < 1) return;
+    const firstLower = cols[0].toLowerCase();
+    if (firstLower.includes('nama') || firstLower === 'no') return;
+    parsed.push({
+      name: cols[0] || 'Guru Pengawas',
+      nip: cols[1] || '-',
+      code:
+        cols.length >= 4
+          ? cols[3] || String(idx + 1).padStart(2, '0')
+          : cols[2] || String(idx + 1).padStart(2, '0'),
+    });
+  });
+  return parsed;
+}

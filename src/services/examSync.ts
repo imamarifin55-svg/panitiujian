@@ -1,0 +1,908 @@
+import {
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+  writeBatch,
+  type DocumentData,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
+import { DEFAULT_EXAM_DATA, DEFAULT_ROMBELS } from '../data/defaultData';
+import { sortSchedules } from '../utils/formatters';
+import {
+  ChampionCertificate,
+  CommitteeMember,
+  ExamAppData,
+  ExamConfig,
+  ExamRoom,
+  ExamScheduleItem,
+  ExamTypePreset,
+  SchoolConfig,
+  SKContent,
+  Student,
+  Supervisor,
+} from '../types/exam';
+
+export type SubcollectionName =
+  | 'committee'
+  | 'supervisors'
+  | 'rooms'
+  | 'students'
+  | 'schedules'
+  | 'certificates';
+
+export type ExistingIdsMap = Record<SubcollectionName, Set<string>>;
+
+const MAX_BATCH_OPS = 450;
+
+const EXAM_TYPE_PRESETS: ReadonlySet<ExamTypePreset> = new Set([
+  'STS',
+  'SAS',
+  'PTS',
+  'PAS',
+  'UTS',
+  'UAS',
+  'US',
+  'CUSTOM',
+]);
+
+export function createEmptyExistingIdsMap(): ExistingIdsMap {
+  return {
+    committee: new Set(),
+    supervisors: new Set(),
+    rooms: new Set(),
+    students: new Set(),
+    schedules: new Set(),
+    certificates: new Set(),
+  };
+}
+
+export function sanitizeId(raw: unknown, fallbackPrefix: string, idx: number): string {
+  const base = typeof raw === 'string' ? raw.trim() : '';
+  const cleaned = base.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  if (cleaned.length >= 1) return cleaned;
+  return `${fallbackPrefix}_${idx + 1}`;
+}
+
+function clampStr(val: unknown, maxLen: number, fallback = ''): string {
+  if (typeof val !== 'string') return fallback;
+  return val.slice(0, maxLen);
+}
+
+function clampRequiredStr(val: unknown, maxLen: number, fallback: string): string {
+  const s = typeof val === 'string' ? val.trim() : '';
+  if (!s) return fallback.slice(0, maxLen);
+  return s.slice(0, maxLen);
+}
+
+function clampStringList(val: unknown, maxItems: number, maxItemLen = 1000): string[] {
+  if (!Array.isArray(val)) return [];
+  return val
+    .filter((item): item is string => typeof item === 'string')
+    .slice(0, maxItems)
+    .map((item) => item.slice(0, maxItemLen));
+}
+
+function sanitizeFlatStringMap(val: unknown, maxKeys: number, maxValLen = 150): Record<string, string> {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+  const result: Record<string, string> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    if (count >= maxKeys) break;
+    if (!k) continue;
+    if (typeof v === 'string' && v.length > 0) {
+      result[k.slice(0, 200)] = v.slice(0, maxValLen);
+      count += 1;
+    }
+  }
+  return result;
+}
+
+function sanitizeHomeroomMap(
+  val: unknown,
+  maxKeys = 50
+): Record<string, { name: string; nip: string }> {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+  const result: Record<string, { name: string; nip: string }> = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+    if (count >= maxKeys) break;
+    if (!k || !v || typeof v !== 'object' || Array.isArray(v)) continue;
+    const obj = v as Record<string, unknown>;
+    result[k.slice(0, 50)] = {
+      name: clampStr(obj.name, 150, ''),
+      nip: clampStr(obj.nip, 60, ''),
+    };
+    count += 1;
+  }
+  return result;
+}
+
+function sanitizeSchool(school?: Partial<SchoolConfig>): SchoolConfig {
+  const base = DEFAULT_EXAM_DATA.school;
+  const s = school ?? {};
+  return {
+    institutionHeader: clampStr(s.institutionHeader ?? base.institutionHeader, 200),
+    departmentHeader: clampStr(s.departmentHeader ?? base.departmentHeader, 200),
+    schoolName: clampStr(s.schoolName ?? base.schoolName, 200),
+    nss: clampStr(s.nss ?? base.nss, 50),
+    nis: clampStr(s.nis ?? base.nis, 50),
+    npsn: clampStr(s.npsn ?? base.npsn, 50),
+    accreditation: clampStr(s.accreditation ?? base.accreditation, 100),
+    address: clampStr(s.address ?? base.address, 400),
+    city: clampStr(s.city ?? base.city, 100),
+    principalName: clampStr(s.principalName ?? base.principalName, 150),
+    principalNip: clampStr(s.principalNip ?? base.principalNip, 60),
+    logoDataUrl: clampStr(s.logoDataUrl ?? '', 200000),
+    pemkabLogoDataUrl: clampStr(s.pemkabLogoDataUrl ?? '', 200000),
+    principalSignatureDataUrl: clampStr(s.principalSignatureDataUrl ?? '', 200000),
+    schoolStampDataUrl: clampStr(s.schoolStampDataUrl ?? '', 200000),
+  };
+}
+
+function sanitizeExam(exam?: Partial<ExamConfig>): ExamConfig {
+  const base = DEFAULT_EXAM_DATA.exam;
+  const e = exam ?? {};
+  const examType: ExamTypePreset =
+    typeof e.examType === 'string' && EXAM_TYPE_PRESETS.has(e.examType as ExamTypePreset)
+      ? (e.examType as ExamTypePreset)
+      : base.examType;
+  const semester: 'Ganjil' | 'Genap' = e.semester === 'Genap' ? 'Genap' : 'Ganjil';
+  const paperSize: 'A4' | 'F4' = e.paperSize === 'F4' ? 'F4' : 'A4';
+  return {
+    examType,
+    examTitle: clampStr(e.examTitle ?? base.examTitle, 200),
+    shortTitle: clampStr(e.shortTitle ?? base.shortTitle, 50),
+    academicYear: clampStr(e.academicYear ?? base.academicYear, 30),
+    semester,
+    startDate: clampStr(e.startDate ?? base.startDate, 20),
+    endDate: clampStr(e.endDate ?? base.endDate, 20),
+    skNumber: clampStr(e.skNumber ?? base.skNumber, 100),
+    skDate: clampStr(e.skDate ?? base.skDate, 20),
+    skPlace: clampStr(e.skPlace ?? base.skPlace, 100),
+    paperSize,
+    participantNumberPrefix: clampStr(
+      e.participantNumberPrefix ?? base.participantNumberPrefix,
+      30
+    ),
+    tataTertib: clampStringList(e.tataTertib ?? base.tataTertib, 30, 500),
+  };
+}
+
+function sanitizeSk(sk?: Partial<SKContent>): SKContent {
+  const base = DEFAULT_EXAM_DATA.sk;
+  const s = sk ?? {};
+  return {
+    menimbang: clampStringList(s.menimbang ?? base.menimbang, 20, 600),
+    mengingat: clampStringList(s.mengingat ?? base.mengingat, 20, 600),
+    memperhatikan: clampStr(s.memperhatikan ?? base.memperhatikan, 500),
+    diktumPertama: clampStr(s.diktumPertama ?? base.diktumPertama, 1000),
+    diktumKedua: clampStr(s.diktumKedua ?? base.diktumKedua, 1000),
+    diktumKetiga: clampStr(s.diktumKetiga ?? base.diktumKetiga, 1000),
+    diktumKeempat: clampStr(s.diktumKeempat ?? base.diktumKeempat, 1000),
+    tembusan: clampStringList(s.tembusan ?? base.tembusan, 20, 300),
+  };
+}
+
+function buildWorkspacePayload(uid: string, data: ExamAppData) {
+  const rombels = clampStringList(
+    Array.isArray(data.rombels) && data.rombels.length > 0 ? data.rombels : DEFAULT_ROMBELS,
+    50,
+    40
+  );
+  return {
+    ownerId: uid,
+    school: sanitizeSchool(data.school),
+    exam: sanitizeExam(data.exam),
+    sk: sanitizeSk(data.sk),
+    rombels,
+    supervisorAssignments: sanitizeFlatStringMap(data.supervisorAssignments, 1000, 128),
+    grades: sanitizeFlatStringMap(data.grades, 10000, 30),
+    homeroomTeachers: sanitizeHomeroomMap(data.homeroomTeachers, 50),
+  };
+}
+
+function buildCommitteePayload(uid: string, item: CommitteeMember, idx: number) {
+  const id = sanitizeId(item.id, 'com', idx);
+  return {
+    id,
+    ownerId: uid,
+    name: clampRequiredStr(item.name, 150, 'Anggota Panitia'),
+    nip: clampStr(item.nip, 60, '-'),
+    rankOrPosition: clampStr(item.rankOrPosition, 150, ''),
+    role: clampStr(item.role, 120, ''),
+    duties: clampStr(item.duties, 600, ''),
+    sortOrder: idx,
+  };
+}
+
+function buildSupervisorPayload(uid: string, item: Supervisor, idx: number) {
+  const id = sanitizeId(item.id, 'sup', idx);
+  return {
+    id,
+    ownerId: uid,
+    code: clampRequiredStr(item.code, 20, String(idx + 1).padStart(2, '0')),
+    name: clampRequiredStr(item.name, 150, 'Guru Pengawas'),
+    nip: clampStr(item.nip, 60, '-'),
+    subject: clampStr(item.subject ?? '', 120, ''),
+    sortOrder: idx,
+  };
+}
+
+function buildRoomPayload(uid: string, item: ExamRoom, idx: number) {
+  const id = sanitizeId(item.id, 'room', idx);
+  const rawCap = Number(item.capacity);
+  const capacity = Number.isFinite(rawCap) ? Math.min(500, Math.max(1, Math.round(rawCap))) : 20;
+  return {
+    id,
+    ownerId: uid,
+    code: clampRequiredStr(item.code, 30, `R-${String(idx + 1).padStart(2, '0')}`),
+    name: clampRequiredStr(item.name, 100, `Ruang ${String(idx + 1).padStart(2, '0')}`),
+    location: clampStr(item.location, 150, ''),
+    capacity,
+    sortOrder: idx,
+  };
+}
+
+function buildStudentPayload(uid: string, item: Student, idx: number) {
+  const id = sanitizeId(item.id, 'stu', idx);
+  const rawSeat = Number(item.seatNumber);
+  const seatNumber = Number.isFinite(rawSeat) ? Math.max(0, Math.round(rawSeat)) : 0;
+  return {
+    id,
+    ownerId: uid,
+    participantNumber: clampStr(item.participantNumber, 50, ''),
+    nisn: clampStr(item.nisn, 40, '-'),
+    name: clampRequiredStr(item.name, 150, 'Peserta Didik'),
+    className: clampRequiredStr(item.className, 30, '7.1'),
+    gender: (item.gender === 'P' ? 'P' : 'L') as 'L' | 'P',
+    roomId: item.roomId ? sanitizeId(item.roomId, 'room', 0) : '',
+    seatNumber,
+    sortOrder: idx,
+  };
+}
+
+function buildSchedulePayload(uid: string, item: ExamScheduleItem, idx: number) {
+  const id = sanitizeId(item.id, 'sch', idx);
+  const rawSess = Number(item.session);
+  const session = Number.isFinite(rawSess) ? Math.min(20, Math.max(1, Math.round(rawSess))) : 1;
+  return {
+    id,
+    ownerId: uid,
+    date: clampRequiredStr(item.date, 20, '2026-12-07'),
+    session,
+    startTime: clampRequiredStr(item.startTime, 15, '07:30'),
+    endTime: clampRequiredStr(item.endTime, 15, '09:00'),
+    subject: clampRequiredStr(item.subject, 150, 'Mata Pelajaran'),
+    gradeScope: clampStr(item.gradeScope, 150, 'Kelas 7, 8, 9'),
+  };
+}
+
+function buildCertificatePayload(uid: string, item: ChampionCertificate, idx: number) {
+  const id = sanitizeId(item.id, 'cert', idx);
+  return {
+    id,
+    ownerId: uid,
+    certificateNumber: clampStr(item.certificateNumber, 100, ''),
+    studentId: item.studentId ? sanitizeId(item.studentId, 'stu', 0) : '',
+    studentName: clampRequiredStr(item.studentName, 150, 'Peserta Didik'),
+    nisn: clampStr(item.nisn, 40, '-'),
+    className: clampRequiredStr(item.className, 30, '7.1'),
+    rankLabel: clampRequiredStr(item.rankLabel, 50, 'Juara I'),
+    averageScore: clampStr(item.averageScore ?? '', 20, ''),
+    homeroomTeacher: clampStr(item.homeroomTeacher ?? '', 150, ''),
+    homeroomNip: clampStr(item.homeroomNip ?? '', 60, ''),
+    customNote: clampStr(item.customNote ?? '', 500, ''),
+    sortOrder: idx,
+  };
+}
+
+export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
+  // Remap room IDs first so student.roomId and supervisorAssignments stay linked cleanly
+  const roomIdMap = new Map<string, string>();
+  const rooms = (data.rooms ?? []).map((r, idx) => {
+    const cleanId = sanitizeId(r.id, 'room', idx);
+    roomIdMap.set(r.id, cleanId);
+    return { ...r, id: cleanId };
+  });
+
+  const scheduleIdMap = new Map<string, string>();
+  const schedules = (data.schedules ?? []).map((s, idx) => {
+    const cleanId = sanitizeId(s.id, 'sch', idx);
+    scheduleIdMap.set(s.id, cleanId);
+    return { ...s, id: cleanId };
+  });
+
+  const supervisorIdMap = new Map<string, string>();
+  const supervisors = (data.supervisors ?? []).map((s, idx) => {
+    const cleanId = sanitizeId(s.id, 'sup', idx);
+    supervisorIdMap.set(s.id, cleanId);
+    return { ...s, id: cleanId };
+  });
+
+  const studentIdMap = new Map<string, string>();
+  const students = (data.students ?? []).map((s, idx) => {
+    const cleanId = sanitizeId(s.id, 'stu', idx);
+    studentIdMap.set(s.id, cleanId);
+    return {
+      ...s,
+      id: cleanId,
+      roomId: s.roomId ? roomIdMap.get(s.roomId) ?? sanitizeId(s.roomId, 'room', 0) : '',
+    };
+  });
+
+  const committee = (data.committee ?? []).map((c, idx) => ({
+    ...c,
+    id: sanitizeId(c.id, 'com', idx),
+  }));
+
+  const certificates = (data.certificates ?? []).map((c, idx) => ({
+    ...c,
+    id: sanitizeId(c.id, 'cert', idx),
+    studentId: c.studentId ? studentIdMap.get(c.studentId) ?? sanitizeId(c.studentId, 'stu', 0) : undefined,
+  }));
+
+  const supervisorAssignments: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data.supervisorAssignments ?? {})) {
+    const [schRaw, roomRaw] = k.split('__');
+    if (!schRaw || !roomRaw || !v) continue;
+    const cleanSch = scheduleIdMap.get(schRaw) ?? sanitizeId(schRaw, 'sch', 0);
+    const cleanRoom = roomIdMap.get(roomRaw) ?? sanitizeId(roomRaw, 'room', 0);
+    const cleanSup = supervisorIdMap.get(v) ?? sanitizeId(v, 'sup', 0);
+    supervisorAssignments[`${cleanSch}__${cleanRoom}`] = cleanSup;
+  }
+
+  return {
+    school: sanitizeSchool(data.school),
+    exam: sanitizeExam(data.exam),
+    sk: sanitizeSk(data.sk),
+    rombels: clampStringList(
+      Array.isArray(data.rombels) && data.rombels.length > 0 ? data.rombels : DEFAULT_ROMBELS,
+      50,
+      40
+    ),
+    committee,
+    supervisors,
+    rooms,
+    students,
+    schedules,
+    supervisorAssignments,
+    grades: sanitizeFlatStringMap(data.grades, 10000, 30),
+    homeroomTeachers: sanitizeHomeroomMap(data.homeroomTeachers, 50),
+    certificates,
+  };
+}
+
+export function computeExamDataFingerprint(uid: string, data: ExamAppData): string {
+  const norm = normalizeExamDataForCloud(data);
+  return JSON.stringify({
+    workspace: buildWorkspacePayload(uid, norm),
+    committee: norm.committee.map((c, i) => buildCommitteePayload(uid, c, i)),
+    supervisors: norm.supervisors.map((s, i) => buildSupervisorPayload(uid, s, i)),
+    rooms: norm.rooms.map((r, i) => buildRoomPayload(uid, r, i)),
+    students: norm.students.map((s, i) => buildStudentPayload(uid, s, i)),
+    schedules: norm.schedules.map((s, i) => buildSchedulePayload(uid, s, i)),
+    certificates: (norm.certificates ?? []).map((c, i) => buildCertificatePayload(uid, c, i)),
+  });
+}
+
+type BatchAction = (batch: ReturnType<typeof writeBatch>) => void;
+
+async function commitBatchActions(actions: BatchAction[], errorPath: string): Promise<void> {
+  if (actions.length === 0) return;
+  for (let i = 0; i < actions.length; i += MAX_BATCH_OPS) {
+    const chunk = actions.slice(i, i + MAX_BATCH_OPS);
+    const batch = writeBatch(db);
+    chunk.forEach((fn) => fn(batch));
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, errorPath);
+    }
+  }
+}
+
+export async function seedWorkspaceToFirestore(
+  uid: string,
+  initialData: ExamAppData
+): Promise<ExistingIdsMap> {
+  const norm = normalizeExamDataForCloud(initialData);
+  const workspaceRef = doc(db, 'workspaces', uid);
+
+  // Step 1: Create root workspace document FIRST so subcollection security rule `isWorkspaceOwner(uid)` get() passes.
+  try {
+    await setDoc(workspaceRef, {
+      ...buildWorkspacePayload(uid, norm),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `workspaces/${uid}`);
+  }
+
+  // Step 2: Write all subcollection documents in chunked batches.
+  const actions: BatchAction[] = [];
+  const seededIds = createEmptyExistingIdsMap();
+
+  norm.committee.forEach((item, idx) => {
+    const payload = buildCommitteePayload(uid, item, idx);
+    seededIds.committee.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'committee', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
+
+  norm.supervisors.forEach((item, idx) => {
+    const payload = buildSupervisorPayload(uid, item, idx);
+    seededIds.supervisors.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'supervisors', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
+
+  norm.rooms.forEach((item, idx) => {
+    const payload = buildRoomPayload(uid, item, idx);
+    seededIds.rooms.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'rooms', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
+
+  norm.students.forEach((item, idx) => {
+    const payload = buildStudentPayload(uid, item, idx);
+    seededIds.students.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'students', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
+
+  norm.schedules.forEach((item, idx) => {
+    const payload = buildSchedulePayload(uid, item, idx);
+    seededIds.schedules.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'schedules', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
+
+  (norm.certificates ?? []).forEach((item, idx) => {
+    const payload = buildCertificatePayload(uid, item, idx);
+    seededIds.certificates.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'certificates', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
+
+  await commitBatchActions(actions, `workspaces/${uid}/seed`);
+  return seededIds;
+}
+
+function diffSubcollection<T extends { id: string }, P extends { id: string; ownerId: string }>(
+  uid: string,
+  subName: SubcollectionName,
+  nextItems: T[],
+  prevItems: T[] | null,
+  existingIds: Set<string>,
+  buildPayload: (uid: string, item: T, idx: number) => P,
+  actions: BatchAction[]
+): Set<string> {
+  const nextIds = new Set<string>();
+  const prevPayloadById = new Map<string, string>();
+  if (prevItems) {
+    prevItems.forEach((item, idx) => {
+      const p = buildPayload(uid, item, idx);
+      prevPayloadById.set(p.id, JSON.stringify(p));
+    });
+  }
+
+  nextItems.forEach((item, idx) => {
+    const payload = buildPayload(uid, item, idx);
+    nextIds.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, subName, payload.id);
+
+    if (!existingIds.has(payload.id)) {
+      actions.push((batch) =>
+        batch.set(ref, {
+          ...payload,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        })
+      );
+      return;
+    }
+
+    const prevJson = prevPayloadById.get(payload.id);
+    const nextJson = JSON.stringify(payload);
+    if (!prevJson || prevJson !== nextJson) {
+      const { id: _ignoreId, ownerId: _ignoreOwner, ...mutableFields } = payload;
+      actions.push((batch) =>
+        batch.update(ref, {
+          ...mutableFields,
+          updatedAt: serverTimestamp(),
+        })
+      );
+    }
+  });
+
+  existingIds.forEach((existingId) => {
+    if (!nextIds.has(existingId)) {
+      const ref = doc(db, 'workspaces', uid, subName, existingId);
+      actions.push((batch) => batch.delete(ref));
+    }
+  });
+
+  return nextIds;
+}
+
+export async function syncExamDataToFirestore(
+  uid: string,
+  nextData: ExamAppData,
+  prevSyncedData: ExamAppData | null,
+  existingIds: ExistingIdsMap
+): Promise<{ nextIds: ExistingIdsMap; fingerprint: string; normalizedData: ExamAppData }> {
+  const norm = normalizeExamDataForCloud(nextData);
+  const actions: BatchAction[] = [];
+
+  const nextWorkspace = buildWorkspacePayload(uid, norm);
+  const prevWorkspace = prevSyncedData
+    ? buildWorkspacePayload(uid, normalizeExamDataForCloud(prevSyncedData))
+    : null;
+
+  if (!prevWorkspace || JSON.stringify(nextWorkspace) !== JSON.stringify(prevWorkspace)) {
+    const wsRef = doc(db, 'workspaces', uid);
+    const { ownerId: _ignoreOwner, ...mutableWsFields } = nextWorkspace;
+    actions.push((batch) =>
+      batch.update(wsRef, {
+        ...mutableWsFields,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  }
+
+  const prevNorm = prevSyncedData ? normalizeExamDataForCloud(prevSyncedData) : null;
+
+  const nextIds: ExistingIdsMap = {
+    committee: diffSubcollection(
+      uid,
+      'committee',
+      norm.committee,
+      prevNorm?.committee ?? null,
+      existingIds.committee,
+      buildCommitteePayload,
+      actions
+    ),
+    supervisors: diffSubcollection(
+      uid,
+      'supervisors',
+      norm.supervisors,
+      prevNorm?.supervisors ?? null,
+      existingIds.supervisors,
+      buildSupervisorPayload,
+      actions
+    ),
+    rooms: diffSubcollection(
+      uid,
+      'rooms',
+      norm.rooms,
+      prevNorm?.rooms ?? null,
+      existingIds.rooms,
+      buildRoomPayload,
+      actions
+    ),
+    students: diffSubcollection(
+      uid,
+      'students',
+      norm.students,
+      prevNorm?.students ?? null,
+      existingIds.students,
+      buildStudentPayload,
+      actions
+    ),
+    schedules: diffSubcollection(
+      uid,
+      'schedules',
+      norm.schedules,
+      prevNorm?.schedules ?? null,
+      existingIds.schedules,
+      buildSchedulePayload,
+      actions
+    ),
+    certificates: diffSubcollection(
+      uid,
+      'certificates',
+      norm.certificates ?? [],
+      prevNorm?.certificates ?? null,
+      existingIds.certificates,
+      buildCertificatePayload,
+      actions
+    ),
+  };
+
+  await commitBatchActions(actions, `workspaces/${uid}`);
+  return {
+    nextIds,
+    fingerprint: computeExamDataFingerprint(uid, norm),
+    normalizedData: norm,
+  };
+}
+
+function docSortOrder(d: DocumentData): number {
+  return typeof d.sortOrder === 'number' && Number.isFinite(d.sortOrder) ? d.sortOrder : 0;
+}
+
+function mapCommitteeDoc(d: DocumentData): CommitteeMember {
+  return {
+    id: String(d.id ?? ''),
+    name: String(d.name ?? ''),
+    nip: String(d.nip ?? '-'),
+    rankOrPosition: String(d.rankOrPosition ?? ''),
+    role: String(d.role ?? ''),
+    duties: String(d.duties ?? ''),
+  };
+}
+
+function mapSupervisorDoc(d: DocumentData): Supervisor {
+  return {
+    id: String(d.id ?? ''),
+    code: String(d.code ?? ''),
+    name: String(d.name ?? ''),
+    nip: String(d.nip ?? '-'),
+    ...(typeof d.subject === 'string' && d.subject ? { subject: d.subject } : {}),
+  };
+}
+
+function mapRoomDoc(d: DocumentData): ExamRoom {
+  return {
+    id: String(d.id ?? ''),
+    code: String(d.code ?? ''),
+    name: String(d.name ?? ''),
+    location: String(d.location ?? ''),
+    capacity: typeof d.capacity === 'number' ? d.capacity : 20,
+  };
+}
+
+function mapStudentDoc(d: DocumentData): Student {
+  return {
+    id: String(d.id ?? ''),
+    participantNumber: String(d.participantNumber ?? ''),
+    nisn: String(d.nisn ?? '-'),
+    name: String(d.name ?? ''),
+    className: String(d.className ?? '7.1'),
+    gender: d.gender === 'P' ? 'P' : 'L',
+    roomId: String(d.roomId ?? ''),
+    seatNumber: typeof d.seatNumber === 'number' ? d.seatNumber : 0,
+  };
+}
+
+function mapScheduleDoc(d: DocumentData): ExamScheduleItem {
+  return {
+    id: String(d.id ?? ''),
+    date: String(d.date ?? ''),
+    session: typeof d.session === 'number' ? d.session : 1,
+    startTime: String(d.startTime ?? ''),
+    endTime: String(d.endTime ?? ''),
+    subject: String(d.subject ?? ''),
+    gradeScope: String(d.gradeScope ?? ''),
+  };
+}
+
+function mapCertificateDoc(d: DocumentData): ChampionCertificate {
+  return {
+    id: String(d.id ?? ''),
+    certificateNumber: String(d.certificateNumber ?? ''),
+    ...(typeof d.studentId === 'string' && d.studentId ? { studentId: d.studentId } : {}),
+    studentName: String(d.studentName ?? ''),
+    nisn: String(d.nisn ?? '-'),
+    className: String(d.className ?? '7.1'),
+    rankLabel: String(d.rankLabel ?? 'Juara I'),
+    ...(typeof d.averageScore === 'string' && d.averageScore
+      ? { averageScore: d.averageScore }
+      : {}),
+    ...(typeof d.homeroomTeacher === 'string' && d.homeroomTeacher
+      ? { homeroomTeacher: d.homeroomTeacher }
+      : {}),
+    ...(typeof d.homeroomNip === 'string' && d.homeroomNip
+      ? { homeroomNip: d.homeroomNip }
+      : {}),
+    ...(typeof d.customNote === 'string' && d.customNote ? { customNote: d.customNote } : {}),
+  };
+}
+
+export interface WorkspaceRealtimeCallbacks {
+  getSeedData: () => ExamAppData;
+  onRemoteData: (payload: {
+    data: ExamAppData;
+    existingIds: ExistingIdsMap;
+    fingerprint: string;
+  }) => void;
+  onSyncState: (state: 'connecting' | 'synced' | 'syncing' | 'error') => void;
+  onError: (err: Error) => void;
+}
+
+export function subscribeToWorkspaceRealtime(
+  uid: string,
+  callbacks: WorkspaceRealtimeCallbacks
+): Unsubscribe {
+  let cancelled = false;
+  let isSeeding = false;
+  let seedAttempted = false;
+
+  let workspaceReady = false;
+  let workspaceDocData: DocumentData | null = null;
+
+  const subReady: Record<SubcollectionName, boolean> = {
+    committee: false,
+    supervisors: false,
+    rooms: false,
+    students: false,
+    schedules: false,
+    certificates: false,
+  };
+
+  const subDocs: Record<SubcollectionName, Array<{ id: string; data: DocumentData }>> = {
+    committee: [],
+    supervisors: [],
+    rooms: [],
+    students: [],
+    schedules: [],
+    certificates: [],
+  };
+
+  const tryEmitAssembled = () => {
+    if (cancelled || isSeeding || !workspaceReady || !workspaceDocData) return;
+    const allSubsReady = Object.values(subReady).every(Boolean);
+    if (!allSubsReady) return;
+
+    const existingIds: ExistingIdsMap = {
+      committee: new Set(subDocs.committee.map((d) => d.id)),
+      supervisors: new Set(subDocs.supervisors.map((d) => d.id)),
+      rooms: new Set(subDocs.rooms.map((d) => d.id)),
+      students: new Set(subDocs.students.map((d) => d.id)),
+      schedules: new Set(subDocs.schedules.map((d) => d.id)),
+      certificates: new Set(subDocs.certificates.map((d) => d.id)),
+    };
+
+    const committee = [...subDocs.committee]
+      .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
+      .map((d) => mapCommitteeDoc(d.data));
+
+    const supervisors = [...subDocs.supervisors]
+      .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
+      .map((d) => mapSupervisorDoc(d.data));
+
+    const rooms = [...subDocs.rooms]
+      .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
+      .map((d) => mapRoomDoc(d.data));
+
+    const students = [...subDocs.students]
+      .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
+      .map((d) => mapStudentDoc(d.data));
+
+    const schedules = sortSchedules(subDocs.schedules.map((d) => mapScheduleDoc(d.data)));
+
+    const certificates = [...subDocs.certificates]
+      .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
+      .map((d) => mapCertificateDoc(d.data));
+
+    const assembled: ExamAppData = {
+      school: sanitizeSchool(workspaceDocData.school as Partial<SchoolConfig>),
+      exam: sanitizeExam(workspaceDocData.exam as Partial<ExamConfig>),
+      sk: sanitizeSk(workspaceDocData.sk as Partial<SKContent>),
+      rombels:
+        Array.isArray(workspaceDocData.rombels) && workspaceDocData.rombels.length > 0
+          ? clampStringList(workspaceDocData.rombels, 50, 40)
+          : DEFAULT_ROMBELS,
+      committee,
+      supervisors,
+      rooms,
+      students,
+      schedules,
+      supervisorAssignments: sanitizeFlatStringMap(
+        workspaceDocData.supervisorAssignments,
+        1000,
+        128
+      ),
+      grades: sanitizeFlatStringMap(workspaceDocData.grades, 10000, 30),
+      homeroomTeachers: sanitizeHomeroomMap(workspaceDocData.homeroomTeachers, 50),
+      certificates,
+    };
+
+    callbacks.onSyncState('synced');
+    callbacks.onRemoteData({
+      data: assembled,
+      existingIds,
+      fingerprint: computeExamDataFingerprint(uid, assembled),
+    });
+  };
+
+  const reportError = (err: unknown, op: OperationType, path: string) => {
+    if (cancelled) return;
+    callbacks.onSyncState('error');
+    try {
+      handleFirestoreError(err, op, path);
+    } catch (wrapped) {
+      callbacks.onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+    }
+  };
+
+  callbacks.onSyncState('connecting');
+
+  const unsubs: Unsubscribe[] = [];
+
+  // 1. Root workspace listener
+  const wsPath = `workspaces/${uid}`;
+  unsubs.push(
+    onSnapshot(
+      doc(db, 'workspaces', uid),
+      async (snap) => {
+        if (cancelled) return;
+        if (!snap.exists()) {
+          workspaceDocData = null;
+          workspaceReady = false;
+          if (!seedAttempted) {
+            seedAttempted = true;
+            isSeeding = true;
+            callbacks.onSyncState('syncing');
+            try {
+              await seedWorkspaceToFirestore(uid, callbacks.getSeedData());
+            } catch (err) {
+              if (!cancelled) {
+                callbacks.onSyncState('error');
+                callbacks.onError(err instanceof Error ? err : new Error(String(err)));
+              }
+            } finally {
+              isSeeding = false;
+              tryEmitAssembled();
+            }
+          }
+          return;
+        }
+        workspaceDocData = snap.data();
+        workspaceReady = true;
+        tryEmitAssembled();
+      },
+      (err) => reportError(err, OperationType.GET, wsPath)
+    )
+  );
+
+  // 2. Subcollection listeners (all query with where('ownerId', '==', uid) to satisfy allow list rules)
+  const subNames: SubcollectionName[] = [
+    'committee',
+    'supervisors',
+    'rooms',
+    'students',
+    'schedules',
+    'certificates',
+  ];
+
+  subNames.forEach((subName) => {
+    const subPath = `workspaces/${uid}/${subName}`;
+    const q = query(collection(db, 'workspaces', uid, subName), where('ownerId', '==', uid));
+    unsubs.push(
+      onSnapshot(
+        q,
+        (snap) => {
+          if (cancelled) return;
+          subDocs[subName] = snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+          subReady[subName] = true;
+          tryEmitAssembled();
+        },
+        (err) => reportError(err, OperationType.LIST, subPath)
+      )
+    );
+  });
+
+  return () => {
+    cancelled = true;
+    unsubs.forEach((u) => u());
+  };
+}

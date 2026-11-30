@@ -1,0 +1,548 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'imamarifin55@admin.smp.belajar.id';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidSchoolMap(school) {
+      return school is map
+        && school.keys().hasAll([
+          'institutionHeader', 'departmentHeader', 'schoolName', 'nss', 'nis', 'npsn',
+          'accreditation', 'address', 'city', 'principalName', 'principalNip',
+          'logoDataUrl', 'pemkabLogoDataUrl', 'principalSignatureDataUrl', 'schoolStampDataUrl'
+        ])
+        && school.keys().hasOnly([
+          'institutionHeader', 'departmentHeader', 'schoolName', 'nss', 'nis', 'npsn',
+          'accreditation', 'address', 'city', 'principalName', 'principalNip',
+          'logoDataUrl', 'pemkabLogoDataUrl', 'principalSignatureDataUrl', 'schoolStampDataUrl'
+        ])
+        && isValidStr(school.institutionHeader, 0, 200)
+        && isValidStr(school.departmentHeader, 0, 200)
+        && isValidStr(school.schoolName, 0, 200)
+        && isValidStr(school.nss, 0, 50)
+        && isValidStr(school.nis, 0, 50)
+        && isValidStr(school.npsn, 0, 50)
+        && isValidStr(school.accreditation, 0, 100)
+        && isValidStr(school.address, 0, 400)
+        && isValidStr(school.city, 0, 100)
+        && isValidStr(school.principalName, 0, 150)
+        && isValidStr(school.principalNip, 0, 60)
+        && isValidStr(school.logoDataUrl, 0, 200000)
+        && isValidStr(school.pemkabLogoDataUrl, 0, 200000)
+        && isValidStr(school.principalSignatureDataUrl, 0, 200000)
+        && isValidStr(school.schoolStampDataUrl, 0, 200000);
+    }
+
+    function isValidExamMap(exam) {
+      return exam is map
+        && exam.keys().hasAll([
+          'examType', 'examTitle', 'shortTitle', 'academicYear', 'semester',
+          'startDate', 'endDate', 'skNumber', 'skDate', 'skPlace',
+          'paperSize', 'participantNumberPrefix', 'tataTertib'
+        ])
+        && exam.keys().hasOnly([
+          'examType', 'examTitle', 'shortTitle', 'academicYear', 'semester',
+          'startDate', 'endDate', 'skNumber', 'skDate', 'skPlace',
+          'paperSize', 'participantNumberPrefix', 'tataTertib'
+        ])
+        && isValidStr(exam.examType, 1, 20)
+        && isValidStr(exam.examTitle, 0, 200)
+        && isValidStr(exam.shortTitle, 0, 50)
+        && isValidStr(exam.academicYear, 0, 30)
+        && exam.semester in ['Ganjil', 'Genap']
+        && isValidStr(exam.startDate, 0, 20)
+        && isValidStr(exam.endDate, 0, 20)
+        && isValidStr(exam.skNumber, 0, 100)
+        && isValidStr(exam.skDate, 0, 20)
+        && isValidStr(exam.skPlace, 0, 100)
+        && exam.paperSize in ['A4', 'F4']
+        && isValidStr(exam.participantNumberPrefix, 0, 30)
+        && isValidStringList(exam.tataTertib, 30);
+    }
+
+    function isValidSkMap(sk) {
+      return sk is map
+        && sk.keys().hasAll([
+          'menimbang', 'mengingat', 'memperhatikan',
+          'diktumPertama', 'diktumKedua', 'diktumKetiga', 'diktumKeempat', 'tembusan'
+        ])
+        && sk.keys().hasOnly([
+          'menimbang', 'mengingat', 'memperhatikan',
+          'diktumPertama', 'diktumKedua', 'diktumKetiga', 'diktumKeempat', 'tembusan'
+        ])
+        && isValidStringList(sk.menimbang, 20)
+        && isValidStringList(sk.mengingat, 20)
+        && isValidStr(sk.memperhatikan, 0, 500)
+        && isValidStr(sk.diktumPertama, 0, 1000)
+        && isValidStr(sk.diktumKedua, 0, 1000)
+        && isValidStr(sk.diktumKetiga, 0, 1000)
+        && isValidStr(sk.diktumKeempat, 0, 1000)
+        && isValidStringList(sk.tembusan, 20);
+    }
+
+    function isValidWorkspace(data) {
+      return data.keys().hasAll([
+          'ownerId', 'school', 'exam', 'sk', 'rombels',
+          'supervisorAssignments', 'grades', 'homeroomTeachers',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'school', 'exam', 'sk', 'rombels',
+          'supervisorAssignments', 'grades', 'homeroomTeachers',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidSchoolMap(data.school)
+        && isValidExamMap(data.exam)
+        && isValidSkMap(data.sk)
+        && isValidStringList(data.rombels, 50)
+        && data.supervisorAssignments is map
+        && data.supervisorAssignments.keys().size() <= 1000
+        && data.grades is map
+        && data.grades.keys().size() <= 10000
+        && data.homeroomTeachers is map
+        && data.homeroomTeachers.keys().size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommitteeMember(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'nip', 'rankOrPosition',
+          'role', 'duties', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'nip', 'rankOrPosition',
+          'role', 'duties', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidStr(data.name, 1, 150)
+        && isValidStr(data.nip, 0, 60)
+        && isValidStr(data.rankOrPosition, 0, 150)
+        && isValidStr(data.role, 0, 120)
+        && isValidStr(data.duties, 0, 600)
+        && data.sortOrder is number && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupervisor(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'code', 'name', 'nip', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'code', 'name', 'nip', 'subject', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidStr(data.code, 1, 20)
+        && isValidStr(data.name, 1, 150)
+        && isValidStr(data.nip, 0, 60)
+        && (!('subject' in data) || isValidStr(data.subject, 0, 120))
+        && data.sortOrder is number && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamRoom(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'code', 'name', 'location', 'capacity',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'code', 'name', 'location', 'capacity',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidStr(data.code, 1, 30)
+        && isValidStr(data.name, 1, 100)
+        && isValidStr(data.location, 0, 150)
+        && data.capacity is number && data.capacity >= 1 && data.capacity <= 500
+        && data.sortOrder is number && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'participantNumber', 'nisn', 'name',
+          'className', 'gender', 'roomId', 'seatNumber',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'participantNumber', 'nisn', 'name',
+          'className', 'gender', 'roomId', 'seatNumber',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidStr(data.participantNumber, 0, 50)
+        && isValidStr(data.nisn, 0, 40)
+        && isValidStr(data.name, 1, 150)
+        && isValidStr(data.className, 1, 30)
+        && data.gender in ['L', 'P']
+        && isValidStr(data.roomId, 0, 128)
+        && data.seatNumber is number && data.seatNumber >= 0
+        && data.sortOrder is number && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidScheduleItem(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'date', 'session', 'startTime', 'endTime',
+          'subject', 'gradeScope', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'date', 'session', 'startTime', 'endTime',
+          'subject', 'gradeScope', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidStr(data.date, 1, 20)
+        && data.session is number && data.session >= 1 && data.session <= 20
+        && isValidStr(data.startTime, 1, 15)
+        && isValidStr(data.endTime, 1, 15)
+        && isValidStr(data.subject, 1, 150)
+        && isValidStr(data.gradeScope, 0, 150)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'certificateNumber', 'studentName', 'nisn',
+          'className', 'rankLabel', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'certificateNumber', 'studentId', 'studentName',
+          'nisn', 'className', 'rankLabel', 'averageScore',
+          'homeroomTeacher', 'homeroomNip', 'customNote',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidStr(data.certificateNumber, 0, 100)
+        && (!('studentId' in data) || isValidStr(data.studentId, 0, 128))
+        && isValidStr(data.studentName, 1, 150)
+        && isValidStr(data.nisn, 0, 40)
+        && isValidStr(data.className, 1, 30)
+        && isValidStr(data.rankLabel, 1, 50)
+        && (!('averageScore' in data) || isValidStr(data.averageScore, 0, 20))
+        && (!('homeroomTeacher' in data) || isValidStr(data.homeroomTeacher, 0, 150))
+        && (!('homeroomNip' in data) || isValidStr(data.homeroomNip, 0, 60))
+        && (!('customNote' in data) || isValidStr(data.customNote, 0, 500))
+        && data.sortOrder is number && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Admins collection (read-only self/admin check; cannot self-assign via client SDK)
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // Workspaces root collection
+    match /workspaces/{workspaceId} {
+      allow get: if isVerifiedUser() && isValidId(workspaceId) && (workspaceId == request.auth.uid || (resource != null && existing().ownerId == request.auth.uid) || isAdmin());
+      allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == request.auth.uid
+        && workspaceId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && isValidWorkspace(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().ownerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'school', 'exam', 'sk', 'rombels',
+              'supervisorAssignments', 'grades', 'homeroomTeachers', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(workspaceId) && resource != null && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // Subcollection: Committee Members
+      match /committee/{memberId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(memberId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(memberId)
+          && isValidCommitteeMember(incoming())
+          && incoming().id == memberId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(memberId)
+          && isValidCommitteeMember(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isWorkspaceOwner(workspaceId)
+              && existing().ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'nip', 'rankOrPosition', 'role', 'duties', 'sortOrder', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(memberId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Subcollection: Supervisors
+      match /supervisors/{supervisorId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(supervisorId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(supervisorId)
+          && isValidSupervisor(incoming())
+          && incoming().id == supervisorId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(supervisorId)
+          && isValidSupervisor(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isWorkspaceOwner(workspaceId)
+              && existing().ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'code', 'name', 'nip', 'subject', 'sortOrder', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(supervisorId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Subcollection: Exam Rooms
+      match /rooms/{roomId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(roomId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(roomId)
+          && isValidExamRoom(incoming())
+          && incoming().id == roomId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(roomId)
+          && isValidExamRoom(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isWorkspaceOwner(workspaceId)
+              && existing().ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'code', 'name', 'location', 'capacity', 'sortOrder', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(roomId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Subcollection: Students
+      match /students/{studentId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(studentId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(studentId)
+          && isValidStudent(incoming())
+          && incoming().id == studentId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(studentId)
+          && isValidStudent(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isWorkspaceOwner(workspaceId)
+              && existing().ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'participantNumber', 'nisn', 'name', 'className', 'gender',
+                'roomId', 'seatNumber', 'sortOrder', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(studentId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Subcollection: Schedules
+      match /schedules/{scheduleId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(scheduleId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(scheduleId)
+          && isValidScheduleItem(incoming())
+          && incoming().id == scheduleId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(scheduleId)
+          && isValidScheduleItem(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isWorkspaceOwner(workspaceId)
+              && existing().ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'date', 'session', 'startTime', 'endTime', 'subject', 'gradeScope', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(scheduleId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Subcollection: Champion Certificates
+      match /certificates/{certificateId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(certificateId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(certificateId)
+          && isValidCertificate(incoming())
+          && incoming().id == certificateId
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(certificateId)
+          && isValidCertificate(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isWorkspaceOwner(workspaceId)
+              && existing().ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'certificateNumber', 'studentId', 'studentName', 'nisn',
+                'className', 'rankLabel', 'averageScore',
+                'homeroomTeacher', 'homeroomNip', 'customNote',
+                'sortOrder', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(certificateId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+    }
+  }
+}
