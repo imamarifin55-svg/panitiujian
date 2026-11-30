@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDocFromServer,
   onSnapshot,
   query,
   serverTimestamp,
@@ -68,15 +69,27 @@ export function sanitizeId(raw: unknown, fallbackPrefix: string, idx: number): s
   return `${fallbackPrefix}_${idx + 1}`;
 }
 
+const utf8Encoder = new TextEncoder();
+
+function truncateUtf8(str: string, maxBytes: number): string {
+  if (str.length === 0 || maxBytes <= 0) return '';
+  if (utf8Encoder.encode(str).length <= maxBytes) return str;
+  let end = Math.min(str.length, maxBytes);
+  while (end > 0 && utf8Encoder.encode(str.slice(0, end)).length > maxBytes) {
+    end -= Math.max(1, Math.floor((utf8Encoder.encode(str.slice(0, end)).length - maxBytes) / 2));
+  }
+  return str.slice(0, Math.max(0, end));
+}
+
 function clampStr(val: unknown, maxLen: number, fallback = ''): string {
-  if (typeof val !== 'string') return fallback;
-  return val.slice(0, maxLen);
+  if (typeof val !== 'string') return truncateUtf8(fallback, maxLen);
+  return truncateUtf8(val, maxLen);
 }
 
 function clampRequiredStr(val: unknown, maxLen: number, fallback: string): string {
   const s = typeof val === 'string' ? val.trim() : '';
-  if (!s) return fallback.slice(0, maxLen);
-  return s.slice(0, maxLen);
+  if (!s) return truncateUtf8(fallback, maxLen);
+  return truncateUtf8(s, maxLen);
 }
 
 function clampStringList(val: unknown, maxItems: number, maxItemLen = 1000): string[] {
@@ -84,7 +97,7 @@ function clampStringList(val: unknown, maxItems: number, maxItemLen = 1000): str
   return val
     .filter((item): item is string => typeof item === 'string')
     .slice(0, maxItems)
-    .map((item) => item.slice(0, maxItemLen));
+    .map((item) => truncateUtf8(item, maxItemLen));
 }
 
 function sanitizeFlatStringMap(val: unknown, maxKeys: number, maxValLen = 150): Record<string, string> {
@@ -137,10 +150,10 @@ function sanitizeSchool(school?: Partial<SchoolConfig>): SchoolConfig {
     city: clampStr(s.city ?? base.city, 100),
     principalName: clampStr(s.principalName ?? base.principalName, 150),
     principalNip: clampStr(s.principalNip ?? base.principalNip, 60),
-    logoDataUrl: clampStr(s.logoDataUrl ?? '', 200000),
-    pemkabLogoDataUrl: clampStr(s.pemkabLogoDataUrl ?? '', 200000),
-    principalSignatureDataUrl: clampStr(s.principalSignatureDataUrl ?? '', 200000),
-    schoolStampDataUrl: clampStr(s.schoolStampDataUrl ?? '', 200000),
+    logoDataUrl: clampStr(s.logoDataUrl ?? '', 180000),
+    pemkabLogoDataUrl: clampStr(s.pemkabLogoDataUrl ?? '', 180000),
+    principalSignatureDataUrl: clampStr(s.principalSignatureDataUrl ?? '', 180000),
+    schoolStampDataUrl: clampStr(s.schoolStampDataUrl ?? '', 180000),
   };
 }
 
@@ -412,6 +425,16 @@ export async function seedWorkspaceToFirestore(
 ): Promise<ExistingIdsMap> {
   const norm = normalizeExamDataForCloud(initialData);
   const workspaceRef = doc(db, 'workspaces', uid);
+
+  // Guard against race conditions if workspace already exists on server
+  try {
+    const existingServerSnap = await getDocFromServer(workspaceRef);
+    if (existingServerSnap.exists()) {
+      return createEmptyExistingIdsMap();
+    }
+  } catch {
+    // Proceed to create if server check was inconclusive
+  }
 
   // Step 1: Create root workspace document FIRST so subcollection security rule `isWorkspaceOwner(uid)` get() passes.
   try {
@@ -846,6 +869,7 @@ export function subscribeToWorkspaceRealtime(
       async (snap) => {
         if (cancelled) return;
         if (!snap.exists()) {
+          if (snap.metadata.fromCache) return;
           workspaceDocData = null;
           workspaceReady = false;
           if (!seedAttempted) {

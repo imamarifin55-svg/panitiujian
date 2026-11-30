@@ -49,8 +49,11 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [bgFailed, setBgFailed] = useState(false);
 
+  const [showOpenNewTabTip, setShowOpenNewTabTip] = useState(false);
+
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
+    setShowOpenNewTabTip(false);
     setGoogleLoading(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
@@ -61,13 +64,42 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
       }
       onLoginSuccess();
     } catch (err) {
+      console.error('Google sign-in error:', err);
       const code = (err as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setErrorMsg('Jendela login Google ditutup sebelum selesai.');
+      const rawMsg = (err as { message?: string })?.message ?? '';
+      const currentHost =
+        typeof window !== 'undefined' ? window.location.hostname : '';
+
+      if (code === 'auth/unauthorized-domain') {
+        setErrorMsg(
+          `Domain "${currentHost}" belum terdaftar di Authorized Domains Firebase Console (Authentication → Settings → Authorized domains). Tambahkan domain tersebut atau buka dari URL resmi proyek.`
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setErrorMsg(
+          'Provider Google Sign-In belum aktif di Firebase Console (Authentication → Sign-in method → Google).'
+        );
       } else if (code === 'auth/popup-blocked') {
-        setErrorMsg('Pop-up diblokir browser. Izinkan pop-up untuk masuk dengan Google.');
+        setShowOpenNewTabTip(true);
+        setErrorMsg(
+          'Pop-up login Google diblokir oleh browser atau frame pratinjau. Izinkan pop-up atau buka aplikasi di tab baru.'
+        );
+      } else if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setShowOpenNewTabTip(true);
+        setErrorMsg(
+          'Jendela login Google tertutup sebelum selesai. Jika memakai akun sekolah (.belajar.id) dan diblokir kebijakan admin, silakan coba pilih akun @gmail.com biasa atau buka di tab baru.'
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setErrorMsg(
+          'Gagal terhubung ke server autentikasi Google. Periksa koneksi internet Anda.'
+        );
       } else {
-        setErrorMsg('Gagal masuk menggunakan akun Google. Silakan coba lagi.');
+        setShowOpenNewTabTip(true);
+        setErrorMsg(
+          `Gagal masuk dengan Google (${code || 'error'}${rawMsg ? `: ${rawMsg}` : ''}). Jika menggunakan akun .belajar.id, coba pilih akun @gmail.com biasa atau buka aplikasi di tab baru.`
+        );
       }
     } finally {
       setGoogleLoading(false);
@@ -82,6 +114,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
     }
 
     setErrorMsg(null);
+    setShowOpenNewTabTip(false);
     setLoading(true);
     try {
       const resolvedEmail = resolveLoginEmail(username);
@@ -91,7 +124,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
       const code = (err as { code?: string })?.code ?? '';
       if (code === 'auth/operation-not-allowed') {
         setErrorMsg(
-          'Login Email/Password belum diaktifkan di Firebase Console. Silakan gunakan tombol Masuk dengan Google di atas, atau aktifkan Email/Password di Firebase Console.'
+          'Login Email/Password belum diaktifkan di Firebase Console. Aktifkan di Authentication → Sign-in method → Email/Password.'
         );
       } else if (
         code === 'auth/invalid-credential' ||
@@ -108,7 +141,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
       } else if (code === 'auth/network-request-failed') {
         setErrorMsg('Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.');
       } else {
-        setErrorMsg('Gagal masuk ke portal panitia. Silakan periksa kembali akun Anda.');
+        setErrorMsg(`Gagal masuk ke portal panitia (${code || 'error'}).`);
       }
     } finally {
       setLoading(false);
@@ -176,7 +209,19 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                 className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-2.5 text-xs text-rose-800"
               >
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>{errorMsg}</span>
+                <div className="space-y-1.5">
+                  <p>{errorMsg}</p>
+                  {showOpenNewTabTip && typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block font-semibold text-[#0C3B8E] underline hover:text-[#07225A]"
+                    >
+                      Buka aplikasi di tab baru →
+                    </a>
+                  )}
+                </div>
               </div>
             )}
 
