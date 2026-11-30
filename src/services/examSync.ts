@@ -38,7 +38,7 @@ export type SubcollectionName =
 
 export type ExistingIdsMap = Record<SubcollectionName, Set<string>>;
 
-const MAX_BATCH_OPS = 450;
+const MAX_BATCH_OPS = 18;
 
 const EXAM_TYPE_PRESETS: ReadonlySet<ExamTypePreset> = new Set([
   'STS',
@@ -419,35 +419,10 @@ async function commitBatchActions(actions: BatchAction[], errorPath: string): Pr
   }
 }
 
-export async function seedWorkspaceToFirestore(
+function collectSeedSubcollectionActions(
   uid: string,
-  initialData: ExamAppData
-): Promise<ExistingIdsMap> {
-  const norm = normalizeExamDataForCloud(initialData);
-  const workspaceRef = doc(db, 'workspaces', uid);
-
-  // Guard against race conditions if workspace already exists on server
-  try {
-    const existingServerSnap = await getDocFromServer(workspaceRef);
-    if (existingServerSnap.exists()) {
-      return createEmptyExistingIdsMap();
-    }
-  } catch {
-    // Proceed to create if server check was inconclusive
-  }
-
-  // Step 1: Create root workspace document FIRST so subcollection security rule `isWorkspaceOwner(uid)` get() passes.
-  try {
-    await setDoc(workspaceRef, {
-      ...buildWorkspacePayload(uid, norm),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `workspaces/${uid}`);
-  }
-
-  // Step 2: Write all subcollection documents in chunked batches.
+  norm: ExamAppData
+): { actions: BatchAction[]; seededIds: ExistingIdsMap } {
   const actions: BatchAction[] = [];
   const seededIds = createEmptyExistingIdsMap();
 
@@ -505,6 +480,60 @@ export async function seedWorkspaceToFirestore(
     );
   });
 
+  return { actions, seededIds };
+}
+
+function hasAnySubcollectionItems(data: ExamAppData): boolean {
+  return (
+    (data.committee?.length ?? 0) > 0 ||
+    (data.supervisors?.length ?? 0) > 0 ||
+    (data.rooms?.length ?? 0) > 0 ||
+    (data.students?.length ?? 0) > 0 ||
+    (data.schedules?.length ?? 0) > 0 ||
+    (data.certificates?.length ?? 0) > 0
+  );
+}
+
+export async function seedMissingSubcollectionsToFirestore(
+  uid: string,
+  seedData: ExamAppData
+): Promise<ExistingIdsMap> {
+  const norm = normalizeExamDataForCloud(seedData);
+  const { actions, seededIds } = collectSeedSubcollectionActions(uid, norm);
+  await commitBatchActions(actions, `workspaces/${uid}/seed`);
+  return seededIds;
+}
+
+export async function seedWorkspaceToFirestore(
+  uid: string,
+  initialData: ExamAppData
+): Promise<ExistingIdsMap> {
+  const norm = normalizeExamDataForCloud(initialData);
+  const workspaceRef = doc(db, 'workspaces', uid);
+
+  // Guard against race conditions if workspace already exists on server
+  try {
+    const existingServerSnap = await getDocFromServer(workspaceRef);
+    if (existingServerSnap.exists()) {
+      return createEmptyExistingIdsMap();
+    }
+  } catch {
+    // Proceed to create if server check was inconclusive
+  }
+
+  // Step 1: Create root workspace document FIRST so subcollection security rule `isWorkspaceOwner(uid)` passes.
+  try {
+    await setDoc(workspaceRef, {
+      ...buildWorkspacePayload(uid, norm),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `workspaces/${uid}`);
+  }
+
+  // Step 2: Write all subcollection documents in chunked batches.
+  const { actions, seededIds } = collectSeedSubcollectionActions(uid, norm);
   await commitBatchActions(actions, `workspaces/${uid}/seed`);
   return seededIds;
 }
@@ -758,6 +787,7 @@ export function subscribeToWorkspaceRealtime(
   let cancelled = false;
   let isSeeding = false;
   let seedAttempted = false;
+  let subcollectionHealAttempted = false;
 
   let workspaceReady = false;
   let workspaceDocData: DocumentData | null = null;
@@ -784,6 +814,28 @@ export function subscribeToWorkspaceRealtime(
     if (cancelled || isSeeding || !workspaceReady || !workspaceDocData) return;
     const allSubsReady = Object.values(subReady).every(Boolean);
     if (!allSubsReady) return;
+
+    const allSubcollectionsEmpty = Object.values(subDocs).every((docs) => docs.length === 0);
+    if (allSubcollectionsEmpty && !subcollectionHealAttempted) {
+      const seedData = callbacks.getSeedData();
+      if (hasAnySubcollectionItems(seedData)) {
+        subcollectionHealAttempted = true;
+        isSeeding = true;
+        callbacks.onSyncState('syncing');
+        void seedMissingSubcollectionsToFirestore(uid, seedData)
+          .catch((err) => {
+            if (!cancelled) {
+              callbacks.onSyncState('error');
+              callbacks.onError(err instanceof Error ? err : new Error(String(err)));
+            }
+          })
+          .finally(() => {
+            isSeeding = false;
+            tryEmitAssembled();
+          });
+        return;
+      }
+    }
 
     const existingIds: ExistingIdsMap = {
       committee: new Set(subDocs.committee.map((d) => d.id)),

@@ -43,7 +43,8 @@ service cloud.firestore {
     }
 
     function isWorkspaceOwner(workspaceId) {
-      return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+      return workspaceId == request.auth.uid
+        || get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
     }
 
     function isValidStringList(arr, maxLen) {

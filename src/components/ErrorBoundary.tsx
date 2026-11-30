@@ -4,6 +4,7 @@ import { AlertTriangle, RotateCcw } from 'lucide-react';
 interface ErrorBoundaryState {
   hasError: boolean;
   message: string;
+  detail?: string;
 }
 
 export class ErrorBoundary extends React.Component<
@@ -17,17 +18,27 @@ export class ErrorBoundary extends React.Component<
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     let message = error.message || 'Terjadi kesalahan saat memproses data aplikasi.';
+    let detail: string | undefined;
     try {
-      const parsed = JSON.parse(message) as { error?: string; operationType?: string };
+      const parsed = JSON.parse(message) as {
+        error?: string;
+        operationType?: string;
+        path?: string | null;
+        authInfo?: { email?: string | null };
+      };
       if (parsed && parsed.error) {
         message = parsed.error.includes('Missing or insufficient permissions')
-          ? 'Akses database ditolak oleh aturan keamanan. Pastikan Anda masuk dengan akun Google yang terverifikasi.'
+          ? 'Akses database ditolak oleh aturan keamanan Firestore. Pastikan Anda masuk dengan akun yang valid dan aplikasi menggunakan versi terbaru.'
           : parsed.error;
+        const parts = [parsed.operationType, parsed.path].filter(Boolean);
+        if (parts.length > 0) {
+          detail = `${parts.join(' · ')}${parsed.authInfo?.email ? ` (${parsed.authInfo.email})` : ''}`;
+        }
       }
     } catch {
       // Keep plain message
     }
-    return { hasError: true, message };
+    return { hasError: true, message, detail };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
@@ -49,6 +60,9 @@ export class ErrorBoundary extends React.Component<
                   Terjadi Gangguan Sinkronisasi Data
                 </h1>
                 <p className="text-xs text-slate-600 leading-relaxed">{this.state.message}</p>
+                {this.state.detail && (
+                  <p className="text-[11px] text-slate-400 break-all">{this.state.detail}</p>
+                )}
               </div>
               <button
                 type="button"
