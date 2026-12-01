@@ -141,7 +141,6 @@ export const DocDaftarHadirPeserta: React.FC<DocDaftarHadirPesertaProps> = ({ da
                       <th className="border border-black py-1.5 px-2 w-28 text-left">No. Peserta</th>
                       <th className="border border-black py-1.5 px-2 text-left">Nama Peserta Didik</th>
                       <th className="border border-black py-1.5 px-2 w-16 text-center">Kelas</th>
-                      <th className="border border-black py-1.5 px-1.5 w-12 text-center">Meja</th>
                       <th className="border border-black py-1.5 px-2 text-center w-36" colSpan={2}>
                         Tanda Tangan
                       </th>
@@ -151,7 +150,7 @@ export const DocDaftarHadirPeserta: React.FC<DocDaftarHadirPesertaProps> = ({ da
                   <tbody>
                     {roomStudents.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="border border-black py-6 text-center italic">
+                        <td colSpan={7} className="border border-black py-6 text-center italic">
                           Belum ada peserta yang ditempatkan di {room.name}.
                         </td>
                       </tr>
@@ -164,9 +163,6 @@ export const DocDaftarHadirPeserta: React.FC<DocDaftarHadirPesertaProps> = ({ da
                           </td>
                           <td className="border border-black py-1.5 px-2 font-medium">{stu.name}</td>
                           <td className="border border-black py-1.5 px-2 text-center">{stu.className}</td>
-                          <td className="border border-black py-1.5 px-1.5 text-center font-mono-nums">
-                            {stu.seatNumber}
-                          </td>
                           <td className="border border-black py-1.5 px-1.5 w-18 text-[9px] text-slate-500">
                             {idx % 2 === 0 ? `${idx + 1}.` : ''}
                           </td>

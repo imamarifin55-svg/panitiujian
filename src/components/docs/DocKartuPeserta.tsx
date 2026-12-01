@@ -201,10 +201,10 @@ export const DocKartuPeserta: React.FC<DocKartuPesertaProps> = ({ data }) => {
                               <td className="py-0.5 font-semibold">{stu.className}</td>
                             </tr>
                             <tr>
-                              <td className="py-0.5 text-slate-700">Ruang / Meja</td>
+                              <td className="py-0.5 text-slate-700">Ruang Ujian</td>
                               <td className="py-0.5">:</td>
                               <td className="py-0.5 font-semibold">
-                                {roomInfo ? roomInfo.name : '-'} · No. Meja {stu.seatNumber}
+                                {roomInfo ? roomInfo.name : '-'}
                               </td>
                             </tr>
                           </tbody>

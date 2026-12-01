@@ -151,7 +151,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       id: 'doc-kartu-peserta',
       number: '03',
       title: 'Kartu Peserta Ujian',
-      desc: 'Kartu peserta ujian per siswa lengkap dengan nomor peserta, kelas, ruang, nomor meja, dan pengesahan kepala sekolah.',
+      desc: 'Kartu peserta ujian per siswa lengkap dengan nomor peserta, kelas, ruang, dan pengesahan kepala sekolah.',
       icon: CreditCard,
       meta: `${data.students.length} Kartu Peserta`,
     },
@@ -310,7 +310,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             <p className="text-2xl font-bold text-[#07225A] mt-1 font-mono-nums">
               {data.students.length} <span className="text-sm font-normal text-slate-500">/ {data.rooms.length} ruang</span>
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Terdistribusi ke meja ujian</p>
+            <p className="text-xs text-slate-500 mt-0.5">Terdistribusi ke ruang ujian</p>
           </div>
           <div>
             <p className="text-xs font-semibold text-[#0C3B8E]/80">Jadwal Mata Pelajaran</p>

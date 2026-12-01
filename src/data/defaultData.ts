@@ -196,7 +196,7 @@ const initialStudents = autoDistributeByRombelRoom(
   })),
   DEFAULT_ROMBELS,
   initialRooms,
-  '26-01'
+  '12-13-025'
 );
 
 export const DEFAULT_EXAM_DATA: ExamAppData = {
@@ -229,7 +229,7 @@ export const DEFAULT_EXAM_DATA: ExamAppData = {
     skDate: '2026-11-25',
     skPlace: 'Nusantara',
     paperSize: 'A4',
-    participantNumberPrefix: '26-01',
+    participantNumberPrefix: '12-13-025',
     tataTertib: [
       'Peserta wajib hadir di ruang ujian 15 menit sebelum tanda bel masuk dibunyikan.',
       'Peserta wajib membawa dan mengenakan Kartu Peserta Ujian selama ujian berlangsung.',

@@ -175,13 +175,12 @@ function finalizeRoomAssignments(
   rooms: ExamRoom[],
   prefix: string
 ): Student[] {
-  const cleanPrefix = prefix.trim() || '26';
+  const cleanPrefix = prefix.trim() || '12-13-025';
   const result: Student[] = [];
   let globalSeq = 0;
 
-  rooms.forEach((room, roomIdx) => {
+  rooms.forEach((room) => {
     const list = roomBuckets[room.id] ?? [];
-    const roomNum = String(roomIdx + 1).padStart(2, '0');
     list.forEach((student, seatIdx) => {
       globalSeq += 1;
       const seqNum = String(globalSeq).padStart(3, '0');
@@ -189,7 +188,7 @@ function finalizeRoomAssignments(
         ...student,
         roomId: room.id,
         seatNumber: seatIdx + 1,
-        participantNumber: `${cleanPrefix}-${roomNum}-${seqNum}`,
+        participantNumber: `${cleanPrefix}-${seqNum}`,
       });
     });
   });

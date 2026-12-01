@@ -249,8 +249,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
     const targetRoomId = stuRoomId || matchedRoom?.id || data.rooms[0]?.id || '';
     const existingInRoom = data.students.filter((s) => s.roomId === targetRoomId).length;
     const seq = String(data.students.length + 1).padStart(3, '0');
-    const roomIdx = Math.max(0, data.rooms.findIndex((r) => r.id === targetRoomId));
-    const roomNum = String(roomIdx + 1).padStart(2, '0');
+    const cleanPrefix = data.exam.participantNumberPrefix.trim() || '12-13-025';
 
     const newStudent: Student = {
       id: generateId('stu'),
@@ -260,7 +259,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
       gender: stuGender,
       roomId: targetRoomId,
       seatNumber: existingInRoom + 1,
-      participantNumber: `${data.exam.participantNumberPrefix || '26-01'}-${roomNum}-${seq}`,
+      participantNumber: `${cleanPrefix}-${seq}`,
     };
     onUpdate((prev) => ({
       ...prev,
@@ -912,7 +911,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                     Campur 2 Tingkat 50% : 50%
                   </p>
                   <p className="text-[11px] text-slate-600 mt-1">
-                    Meja 1 Tingkat A, Meja 2 Tingkat B, selang-seling agar teman berdekatan berbeda tingkat kelas.
+                    Urutan 1 Tingkat A, Urutan 2 Tingkat B, selang-seling agar teman berdekatan berbeda tingkat kelas.
                   </p>
                 </button>
                 <button
@@ -954,7 +953,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Tingkat Pertama (50% · Meja Ganjil)
+                        Tingkat Pertama (50% · Urutan Ganjil)
                       </label>
                       <select
                         value={resolvedGradeA}
@@ -972,7 +971,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                     </div>
                     <div>
                       <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Tingkat Kedua (50% · Meja Genap)
+                        Tingkat Kedua (50% · Urutan Genap)
                       </label>
                       <select
                         value={resolvedGradeB}
@@ -1133,7 +1132,6 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                       <th className="py-2.5 px-3">Rombel</th>
                       <th className="py-2.5 px-3 text-center">L/P</th>
                       <th className="py-2.5 px-3">Ruang Ujian</th>
-                      <th className="py-2.5 px-3 text-center">Meja</th>
                       <th className="py-2.5 px-3 w-14 text-right">Hapus</th>
                     </tr>
                   </thead>
@@ -1218,23 +1216,6 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                               </option>
                             ))}
                           </select>
-                        </td>
-                        <td className="py-2 px-3 text-center">
-                          <input
-                            type="number"
-                            min={1}
-                            value={stu.seatNumber}
-                            onChange={(e) => {
-                              const val = Math.max(1, Number(e.target.value) || 1);
-                              onUpdate((prev) => ({
-                                ...prev,
-                                students: prev.students.map((s) =>
-                                  s.id === stu.id ? { ...s, seatNumber: val } : s
-                                ),
-                              }));
-                            }}
-                            className="w-14 px-1.5 py-1 text-center text-xs font-mono-nums border border-slate-200 rounded"
-                          />
                         </td>
                         <td className="py-2 px-3 text-right">
                           <button
