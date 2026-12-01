@@ -1,4 +1,4 @@
-import { ExamAppData, ExamTypePreset } from '../types/exam';
+import { ExamAppData, ExamTypePreset, Teacher } from '../types/exam';
 import {
   autoAssignSupervisors,
   autoDistributeByRombelRoom,
@@ -147,6 +147,27 @@ const initialSupervisors = [
   { id: 'sup_12', code: '12', name: 'Rina Kusuma, S.Pd.', nip: '19850914 201101 2 012', subject: 'Prakarya' },
 ];
 
+const initialTeachers: Teacher[] = [
+  { id: 'tch_1', name: 'Drs. H. Ahmad Fauzi, M.Pd.', nip: '19680514 199403 1 007', rankOrPosition: 'Kepala Sekolah / Pembina Tk. I', subject: '-' },
+  { id: 'tch_2', name: 'Imam Arifin, S.Pd., M.Pd.', nip: '19810817 200801 1 012', rankOrPosition: 'Wakil Kepala Sekolah Bidang Kurikulum', subject: 'Matematika' },
+  { id: 'tch_3', name: 'Ratna Sari Dewi, S.Pd.', nip: '19870214 201101 2 014', rankOrPosition: 'Guru Bahasa Inggris / Penata', subject: 'Bahasa Inggris' },
+  { id: 'tch_4', name: 'Sri Wahyuni, S.E.', nip: '19830921 201001 2 005', rankOrPosition: 'Kepala Tata Usaha', subject: '-' },
+  { id: 'tch_5', name: 'Agus Setiawan, S.Pd.', nip: '19860603 201402 1 002', rankOrPosition: 'Guru IPA', subject: 'IPA Terpadu' },
+  { id: 'tch_6', name: 'Fajar Kurniawan, S.Pd.', nip: '19901211 201903 1 004', rankOrPosition: 'Guru PJOK', subject: 'PJOK' },
+  { id: 'tch_7', name: 'Budi Santoso, S.Pd.', nip: '19820312 200902 1 003', rankOrPosition: 'Guru Matematika / Penata Tk. I', subject: 'Matematika' },
+  { id: 'tch_8', name: 'Siti Aminah, S.Pd.', nip: '19850719 201001 2 011', rankOrPosition: 'Guru Bahasa Indonesia / Penata', subject: 'Bahasa Indonesia' },
+  { id: 'tch_9', name: 'Hendra Wijaya, M.Pd.', nip: '19791104 200604 1 008', rankOrPosition: 'Guru IPA Terpadu / Pembina', subject: 'IPA Terpadu' },
+  { id: 'tch_10', name: 'Dewi Lestari, S.Pd.', nip: '19880425 201402 2 004', rankOrPosition: 'Guru Bahasa Inggris / Penata Muda Tk. I', subject: 'Bahasa Inggris' },
+  { id: 'tch_11', name: 'Rizky Pratama, S.Kom.', nip: '19910910 201903 1 006', rankOrPosition: 'Guru Informatika / Ahli Pertama', subject: 'Informatika' },
+  { id: 'tch_12', name: 'Nurul Hidayah, S.Ag.', nip: '19840118 201101 2 009', rankOrPosition: 'Guru Pendidikan Agama / Penata', subject: 'Pendidikan Agama' },
+  { id: 'tch_13', name: 'Eko Prasetyo, S.Pd.', nip: '19860512 201402 1 003', rankOrPosition: 'Guru IPS Terpadu / Penata Muda Tk. I', subject: 'IPS Terpadu' },
+  { id: 'tch_14', name: 'Fitri Handayani, S.Pd.', nip: '19890822 201503 2 007', rankOrPosition: 'Guru PPKn / Penata Muda Tk. I', subject: 'PPKn' },
+  { id: 'tch_15', name: 'Ahmad Zulfikar, S.Pd.', nip: '19900217 201801 1 002', rankOrPosition: 'Guru Seni Budaya / Penata Muda', subject: 'Seni Budaya' },
+  { id: 'tch_16', name: 'Lestari Wulandari, S.Pd.', nip: '19871109 201403 2 005', rankOrPosition: 'Guru Bahasa Daerah / Penata Muda Tk. I', subject: 'Bahasa Daerah' },
+  { id: 'tch_17', name: 'Dian Kurniawan, S.Pd.', nip: '19920403 201903 1 008', rankOrPosition: 'Guru PJOK / Ahli Pertama', subject: 'PJOK' },
+  { id: 'tch_18', name: 'Rina Kusuma, S.Pd.', nip: '19850914 201101 2 012', rankOrPosition: 'Guru Prakarya / Penata', subject: 'Prakarya' },
+];
+
 const sampleStudentNames: Array<[string, string, 'L' | 'P', string]> = [
   ['009124001', 'Aditya Pratama Putra', 'L', '7.1'],
   ['009124002', 'Aisyah Zahra Ramadhani', 'P', '7.1'],
@@ -265,6 +286,7 @@ export const DEFAULT_EXAM_DATA: ExamAppData = {
       'Arsip',
     ],
   },
+  teachers: initialTeachers,
   committee: [
     {
       id: 'com_1',
@@ -370,6 +392,7 @@ export const DEFAULT_EXAM_DATA: ExamAppData = {
 export function createEmptyExamData(): ExamAppData {
   return {
     ...DEFAULT_EXAM_DATA,
+    teachers: [],
     committee: [],
     supervisors: [],
     rombels: DEFAULT_ROMBELS,

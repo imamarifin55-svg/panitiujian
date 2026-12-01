@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { ExamRoom, ExamScheduleItem, Student, Supervisor } from '../types/exam';
+import { ExamRoom, ExamScheduleItem, Student, Supervisor, Teacher } from '../types/exam';
 
 const DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const MONTHS_ID = [
@@ -581,3 +581,111 @@ export function parseDelimitedSupervisors(raw: string): Omit<Supervisor, 'id'>[]
   });
   return parsed;
 }
+
+export function downloadTeacherExcelTemplate(): void {
+  const sampleRows = [
+    {
+      No: 1,
+      'Nama Lengkap & Gelar': 'Drs. H. Ahmad Fauzi, M.Pd.',
+      'NIP / NUPTK': '19680514 199403 1 007',
+      'Jabatan Dinas / Pangkat': 'Kepala Sekolah / Pembina Tk. I',
+      'Mata Pelajaran': '-',
+    },
+    {
+      No: 2,
+      'Nama Lengkap & Gelar': 'Imam Arifin, S.Pd., M.Pd.',
+      'NIP / NUPTK': '19810817 200801 1 012',
+      'Jabatan Dinas / Pangkat': 'Wakil Kepala Sekolah / Pembina',
+      'Mata Pelajaran': 'Matematika',
+    },
+    {
+      No: 3,
+      'Nama Lengkap & Gelar': 'Siti Aminah, S.Pd.',
+      'NIP / NUPTK': '19850719 201001 2 011',
+      'Jabatan Dinas / Pangkat': 'Guru Bahasa Indonesia / Penata',
+      'Mata Pelajaran': 'Bahasa Indonesia',
+    },
+    {
+      No: 4,
+      'Nama Lengkap & Gelar': 'Budi Santoso, S.Pd.',
+      'NIP / NUPTK': '19820312 200902 1 003',
+      'Jabatan Dinas / Pangkat': 'Guru Matematika / Penata Tk. I',
+      'Mata Pelajaran': 'Matematika',
+    },
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const wsData = XLSX.utils.json_to_sheet(sampleRows);
+  wsData['!cols'] = [
+    { wch: 6 },
+    { wch: 32 },
+    { wch: 24 },
+    { wch: 32 },
+    { wch: 22 },
+  ];
+
+  // Force text format on NIP/NUPTK cells so Excel does not convert long numbers to scientific notation
+  for (let r = 1; r <= sampleRows.length; r++) {
+    const nipCell = wsData[XLSX.utils.encode_cell({ r, c: 2 })];
+    if (nipCell) {
+      nipCell.t = 's';
+      nipCell.z = '@';
+    }
+  }
+  XLSX.utils.book_append_sheet(wb, wsData, 'Data Pokok Guru');
+
+  const guideRows = [
+    { Kolom: 'Nama Lengkap & Gelar', Keterangan: 'Wajib diisi. Nama lengkap guru/staf beserta gelar akademik.' },
+    { Kolom: 'NIP / NUPTK', Keterangan: 'Opsional. Disarankan format teks agar angka tidak berubah format di Excel.' },
+    { Kolom: 'Jabatan Dinas / Pangkat', Keterangan: 'Opsional. Dipakai otomatis saat guru dipilih menjadi Panitia Ujian.' },
+    { Kolom: 'Mata Pelajaran', Keterangan: 'Opsional. Dipakai sebagai keterangan mapel saat guru dipilih menjadi Pengawas Ruang.' },
+  ];
+  const wsGuide = XLSX.utils.json_to_sheet(guideRows);
+  wsGuide['!cols'] = [{ wch: 26 }, { wch: 68 }];
+  XLSX.utils.book_append_sheet(wb, wsGuide, 'Petunjuk Pengisian');
+
+  XLSX.writeFile(wb, 'Template_Impor_Data_Guru.xlsx');
+}
+
+export function parseTeacherExcelFile(buffer: ArrayBuffer): Omit<Teacher, 'id'>[] {
+  const wb = XLSX.read(buffer, { type: 'array' });
+  const firstSheetName = wb.SheetNames[0];
+  if (!firstSheetName) return [];
+
+  const sheet = wb.Sheets[firstSheetName];
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
+    defval: '',
+    raw: false,
+  });
+
+  const teachers: Omit<Teacher, 'id'>[] = [];
+  for (const row of rows) {
+    const entries = Object.entries(row);
+    const findVal = (keywords: string[]): string => {
+      for (const [k, v] of entries) {
+        const kl = k.trim().toLowerCase();
+        if (keywords.some((kw) => kl.includes(kw))) {
+          return String(v ?? '').trim();
+        }
+      }
+      return '';
+    };
+
+    const name = findVal(['nama lengkap', 'nama guru', 'nama pegawai', 'nama']);
+    if (!name) continue;
+
+    const nip = findVal(['nip', 'nuptk', 'nig', 'nik']) || '-';
+    const rankOrPosition = findVal(['jabatan', 'pangkat', 'golongan', 'status']);
+    const subject = findVal(['mata pelajaran', 'mapel', 'bidang studi', 'pelajaran']);
+
+    teachers.push({
+      name: name.slice(0, 150),
+      nip: nip.slice(0, 60),
+      ...(rankOrPosition ? { rankOrPosition: rankOrPosition.slice(0, 150) } : {}),
+      ...(subject ? { subject: subject.slice(0, 120) } : {}),
+    });
+  }
+
+  return teachers;
+}
+

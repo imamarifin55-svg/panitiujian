@@ -159,6 +159,25 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidTeacher(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'nip', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'nip', 'rankOrPosition', 'subject',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidStr(data.name, 1, 150)
+        && isValidStr(data.nip, 0, 60)
+        && (!('rankOrPosition' in data) || isValidStr(data.rankOrPosition, 0, 150))
+        && (!('subject' in data) || isValidStr(data.subject, 0, 120))
+        && data.sortOrder is number && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidCommitteeMember(data) {
       return data.keys().hasAll([
           'id', 'ownerId', 'name', 'nip', 'rankOrPosition',
@@ -458,6 +477,38 @@ service cloud.firestore {
           || normalizedEmail() == emailId
           || isBootstrappedAdmin()
         );
+      }
+
+      // Subcollection: Master Teachers Directory
+      match /teachers/{teacherId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(teacherId) && isWorkspaceAuthorized(workspaceId);
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isWorkspaceAuthorized(workspaceId));
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(teacherId)
+          && isValidTeacher(incoming())
+          && incoming().id == teacherId
+          && incoming().ownerId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceAuthorized(workspaceId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(teacherId)
+          && isValidTeacher(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().ownerId == workspaceId
+          && isWorkspaceAuthorized(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'nip', 'rankOrPosition', 'subject', 'sortOrder', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(teacherId) && isWorkspaceAuthorized(workspaceId);
       }
 
       // Subcollection: Committee Members

@@ -53,6 +53,14 @@ export interface SKContent {
   tembusan: string[];
 }
 
+export interface Teacher {
+  id: string;
+  name: string;
+  nip: string;
+  rankOrPosition?: string;
+  subject?: string;
+}
+
 export interface CommitteeMember {
   id: string;
   name: string;
@@ -125,6 +133,7 @@ export interface ExamAppData {
   school: SchoolConfig;
   exam: ExamConfig;
   sk: SKContent;
+  teachers?: Teacher[];
   committee: CommitteeMember[];
   supervisors: Supervisor[];
   rombels: string[];
@@ -143,6 +152,7 @@ export interface ExamAppData {
 export type NavSection =
   | 'overview'
   | 'setup'
+  | 'teachers'
   | 'committee'
   | 'supervisors'
   | 'rooms-students'

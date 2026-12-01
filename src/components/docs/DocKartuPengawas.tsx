@@ -8,8 +8,10 @@ interface DocKartuPengawasProps {
   data: ExamAppData;
 }
 
+type CardLayoutSize = 'portrait-b2' | 'landscape-b2' | 'portrait-ktp' | 'a4-grid';
+
 export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
-  const [orientation, setOrientation] = useState<'landscape' | 'portrait-ktp'>('landscape');
+  const [cardSize, setCardSize] = useState<CardLayoutSize>('portrait-b2');
   const [showPhotoBox, setShowPhotoBox] = useState(true);
   const [showSignatureStamp, setShowSignatureStamp] = useState(true);
   const [showDutySummary, setShowDutySummary] = useState(true);
@@ -48,7 +50,14 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
     return map;
   }, [data.rooms, data.supervisorAssignments]);
 
-  const cardsPerPage = orientation === 'portrait-ktp' ? 9 : 8;
+  const cardsPerPage =
+    cardSize === 'portrait-b2'
+      ? 4
+      : cardSize === 'landscape-b2'
+      ? 3
+      : cardSize === 'portrait-ktp'
+      ? 9
+      : 8;
   const pages: typeof data.supervisors[] = [];
   for (let i = 0; i < data.supervisors.length; i += cardsPerPage) {
     pages.push(data.supervisors.slice(i, i + cardsPerPage));
@@ -61,19 +70,25 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
         <div>
           <h1 className="text-base font-bold text-slate-900">4. Kartu Tanda Pengenal Pengawas Ruang</h1>
           <p className="text-xs text-slate-500">
-            {orientation === 'portrait-ktp'
+            {cardSize === 'portrait-b2'
+              ? `Ukuran ID Card Case B2 Portrait (70 × 105 mm) · 4 kartu per halaman A4 (${data.supervisors.length} kartu). Saat cetak PDF/Printer, pilih Skala 100%.`
+              : cardSize === 'landscape-b2'
+              ? `Ukuran ID Card Case B2 Landscape (105 × 70 mm) · 3 kartu per halaman A4 (${data.supervisors.length} kartu). Saat cetak PDF/Printer, pilih Skala 100%.`
+              : cardSize === 'portrait-ktp'
               ? `Mode Nametag Kalung Portrait ukuran standar KTP (54 × 85,6 mm) · 9 kartu per halaman A4 (${data.supervisors.length} kartu).`
-              : `Tata letak otomatis 8 kartu landscape per halaman A4 (${data.supervisors.length} kartu pengawas), lengkap dengan kode pengawas dan ringkasan ruang tugas.`}
+              : `Tata letak otomatis 8 kartu lebar standar A4 (${data.supervisors.length} kartu pengawas), lengkap dengan kode pengawas dan ringkasan ruang tugas.`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <select
-            value={orientation}
-            onChange={(e) => setOrientation(e.target.value as 'landscape' | 'portrait-ktp')}
+            value={cardSize}
+            onChange={(e) => setCardSize(e.target.value as CardLayoutSize)}
             className="px-3 py-2 text-xs font-medium border border-blue-300 bg-blue-50/50 text-blue-950 rounded-lg"
           >
-            <option value="landscape">Landscape Standar (8/hal)</option>
-            <option value="portrait-ktp">Portrait Nametag · Ukuran KTP 54×85,6mm (9/hal)</option>
+            <option value="portrait-b2">ID Card B2 Portrait · 70×105 mm (4/hal)</option>
+            <option value="landscape-b2">ID Card B2 Landscape · 105×70 mm (3/hal)</option>
+            <option value="portrait-ktp">Nametag KTP · 54×85,6 mm (9/hal)</option>
+            <option value="a4-grid">Standar Lebar A4 (8/hal)</option>
           </select>
           <label className="inline-flex items-center gap-2 text-xs text-slate-700 px-3 py-2 border border-slate-200 rounded-lg cursor-pointer">
             <input
@@ -126,7 +141,7 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
           <button
             type="button"
             onClick={() => window.print()}
-            className="px-4 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-4 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" /> Cetak / PDF
           </button>
@@ -143,10 +158,229 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
             <div
               key={pageIdx}
               className={`paper-sheet border border-slate-200 shadow-sm ${
-                orientation === 'portrait-ktp' ? 'p-4 sm:p-6' : 'p-6 sm:p-8'
+                cardSize === 'a4-grid' ? 'p-6 sm:p-8' : 'p-5 sm:p-7'
               } ${pageIdx < pages.length - 1 ? 'print-page-break' : ''}`}
             >
-              {orientation === 'portrait-ktp' ? (
+              {cardSize === 'portrait-b2' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6 justify-items-center">
+                  {chunk.map((sup) => {
+                    const duty = dutyLookup[sup.id];
+                    return (
+                      <div
+                        key={sup.id}
+                        className="relative w-[70mm] h-[105mm] box-border shrink-0 border-2 border-slate-900 rounded-md overflow-hidden bg-white text-black print-avoid-break flex flex-col justify-between"
+                      >
+                        <CardLogoWatermark
+                          school={data.school}
+                          show={showWatermark}
+                          sizeClass="w-40 h-40"
+                        />
+
+                        {/* Header Portrait B2 */}
+                        <div className={`${headerBg} relative z-10 px-3 py-2 border-b border-slate-900 text-center`}>
+                          <div className="flex items-center justify-center gap-2">
+                            <div className="w-8 h-8 flex items-center justify-center shrink-0">
+                              {data.school.logoDataUrl ? (
+                                <img
+                                  src={data.school.logoDataUrl}
+                                  alt="Logo"
+                                  referrerPolicy="no-referrer"
+                                  className="w-8 h-8 object-contain"
+                                />
+                              ) : (
+                                <SchoolEmblemSVG className="w-8 h-8" />
+                              )}
+                            </div>
+                            <div className="min-w-0 text-left leading-tight">
+                              <p className="text-[8.5px] font-bold uppercase truncate">
+                                {data.school.schoolName}
+                              </p>
+                              <p className="text-[7.5px] opacity-90 truncate">
+                                {data.exam.shortTitle} · TA {data.exam.academicYear}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="mt-1.5 pt-1 border-t border-white/25 flex items-center justify-between px-0.5">
+                            <span className="text-[8.8px] font-extrabold tracking-wider uppercase">
+                              KARTU PENGAWAS
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-white text-slate-900 font-mono-nums text-[8.5px] font-extrabold leading-none">
+                              KODE {sup.code || '-'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Body Portrait B2 */}
+                        <div className="relative z-10 px-3 py-2 flex-1 flex flex-col items-center justify-center text-center gap-1.5 min-h-0">
+                          {showPhotoBox && (
+                            <div className="w-[15mm] h-[20mm] border border-dashed border-slate-400 bg-slate-50/90 flex flex-col items-center justify-center text-[7.5px] text-slate-400 shrink-0 leading-tight">
+                              <span>Pas Foto</span>
+                              <span>2 × 3</span>
+                            </div>
+                          )}
+                          <div className="w-full space-y-1 min-w-0">
+                            <p className="font-bold text-[10.5px] leading-tight text-slate-900 line-clamp-2">
+                              {sup.name}
+                            </p>
+                            <p className="text-[8px] font-mono-nums text-slate-600 truncate">
+                              NIP. {sup.nip || '-'}
+                            </p>
+                            {sup.subject && sup.subject !== '-' && (
+                              <p className="text-[7.8px] text-slate-700 truncate">
+                                Mapel: {sup.subject}
+                              </p>
+                            )}
+                            <div className="pt-0.5">
+                              <span className="inline-block px-2.5 py-1 rounded border border-slate-300 bg-slate-50/90 text-[8.5px] font-extrabold uppercase tracking-wide text-teal-950">
+                                PENGAWAS RUANG
+                              </span>
+                            </div>
+                            {showDutySummary && duty && duty.totalSessions > 0 && (
+                              <p className="text-[7.2px] text-slate-600 line-clamp-2 px-1 leading-tight">
+                                {duty.totalSessions} sesi: {duty.roomNames.join(', ')}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Footer Portrait B2 */}
+                        <div className="relative z-10 px-2.5 pb-2 pt-1.5 border-t border-slate-200 bg-slate-50/40 flex items-end justify-between gap-2 text-[7px] leading-tight">
+                          <div className="text-slate-600 max-w-[23mm]">
+                            <p>Berlaku:</p>
+                            <p className="font-medium text-slate-800">
+                              {formatDateIndo(data.exam.startDate)} – {formatDateIndo(data.exam.endDate)}
+                            </p>
+                          </div>
+                          <div className="text-right min-w-0">
+                            <p className="truncate">
+                              {data.school.city}, {formatDateIndo(data.exam.skDate)}
+                            </p>
+                            <p className="font-semibold text-slate-800">Kepala Sekolah,</p>
+                            <PrincipalSignatureStamp
+                              school={data.school}
+                              showDigital={showSignatureStamp}
+                              heightClass="h-5"
+                            />
+                            <p className="font-bold underline truncate">{data.school.principalName}</p>
+                            <p className="text-[6.5px] font-mono-nums text-slate-700 truncate">
+                              NIP. {data.school.principalNip || '-'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : cardSize === 'landscape-b2' ? (
+                <div className="grid grid-cols-1 gap-5 justify-items-center">
+                  {chunk.map((sup) => {
+                    const duty = dutyLookup[sup.id];
+                    return (
+                      <div
+                        key={sup.id}
+                        className="relative w-[105mm] h-[70mm] box-border shrink-0 border-2 border-slate-900 rounded-md overflow-hidden bg-white text-black print-avoid-break flex flex-col justify-between"
+                      >
+                        <CardLogoWatermark
+                          school={data.school}
+                          show={showWatermark}
+                          sizeClass="w-36 h-36"
+                        />
+
+                        {/* Card Header Landscape B2 */}
+                        <div
+                          className={`${headerBg} relative z-10 px-3 py-1.5 flex items-center gap-2 border-b border-slate-900`}
+                        >
+                          <div className="w-7 h-7 flex items-center justify-center shrink-0">
+                            {data.school.logoDataUrl ? (
+                              <img
+                                src={data.school.logoDataUrl}
+                                alt="Logo"
+                                referrerPolicy="no-referrer"
+                                className="w-7 h-7 object-contain"
+                              />
+                            ) : (
+                              <SchoolEmblemSVG className="w-7 h-7" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1 leading-tight">
+                            <p className="text-[9px] font-bold uppercase truncate">
+                              {data.school.schoolName}
+                            </p>
+                            <p className="text-[8px] opacity-90 truncate">
+                              KARTU PENGAWAS RUANG · {data.exam.shortTitle} TA {data.exam.academicYear}
+                            </p>
+                          </div>
+                          <div className="px-1.5 py-0.5 rounded bg-white text-slate-900 text-center shrink-0 leading-none border border-slate-300">
+                            <span className="block text-[6.5px] font-semibold uppercase text-slate-500">
+                              KODE
+                            </span>
+                            <span className="font-mono-nums text-[10px] font-extrabold">
+                              {sup.code || '-'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Card Body Landscape B2 */}
+                        <div className="relative z-10 px-3 py-1.5 flex gap-2.5 items-center flex-1 min-h-0">
+                          {showPhotoBox && (
+                            <div className="w-[14mm] h-[20mm] border border-dashed border-slate-400 bg-slate-50 flex flex-col items-center justify-center text-[7px] text-slate-400 shrink-0 leading-tight">
+                              <span>Pas Foto</span>
+                              <span>2 × 3</span>
+                            </div>
+                          )}
+                          <div className="flex-1 min-w-0 text-[8.5px] space-y-0.5 leading-tight">
+                            <div>
+                              <p className="text-[7px] text-slate-500 uppercase">Nama Pengawas</p>
+                              <p className="font-bold text-[10px] leading-snug text-slate-900 truncate">
+                                {sup.name}
+                              </p>
+                            </div>
+                            <p className="text-[8px] font-mono-nums text-slate-700 truncate">
+                              NIP: {sup.nip || '-'}
+                              {sup.subject && sup.subject !== '-' ? ` · ${sup.subject}` : ''}
+                            </p>
+                            <div className="pt-1 border-t border-slate-200">
+                              <p className="font-bold text-[9px] uppercase text-teal-950">
+                                PENGAWAS RUANG UJIAN
+                              </p>
+                              {showDutySummary && duty && duty.totalSessions > 0 && (
+                                <p className="text-[7.5px] text-slate-600 mt-0.5 truncate">
+                                  Tugas ({duty.totalSessions} sesi): {duty.roomNames.join(', ')}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Card Footer Landscape B2 */}
+                        <div className="relative z-10 px-3 pb-1.5 pt-1 flex items-end justify-between text-[7.2px] border-t border-slate-100 bg-slate-50/40 leading-tight">
+                          <div className="text-slate-600">
+                            <p>Berlaku selama:</p>
+                            <p className="font-medium text-slate-800">
+                              {formatDateIndo(data.exam.startDate)} – {formatDateIndo(data.exam.endDate)}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p>
+                              {data.school.city}, {formatDateIndo(data.exam.skDate)}
+                            </p>
+                            <p className="font-semibold">Kepala Sekolah,</p>
+                            <PrincipalSignatureStamp
+                              school={data.school}
+                              showDigital={showSignatureStamp}
+                              heightClass="h-4"
+                            />
+                            <p className="font-bold underline">{data.school.principalName}</p>
+                            <p className="text-[6.8px] font-mono-nums text-slate-700">
+                              NIP. {data.school.principalNip || '-'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : cardSize === 'portrait-ktp' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 print:grid-cols-3 gap-3 justify-items-center">
                   {chunk.map((sup) => {
                     const duty = dutyLookup[sup.id];

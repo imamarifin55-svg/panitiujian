@@ -27,11 +27,13 @@ import {
   Award,
   BadgeCheck,
   LogOut,
+  BookUser,
 } from 'lucide-react';
 import { ExamAppData, NavSection } from './types/exam';
 import { createEmptyExamData, DEFAULT_EXAM_DATA, DEFAULT_ROMBELS } from './data/defaultData';
 import { OverviewPage } from './components/OverviewPage';
 import { SetupSchoolPage, type WorkspaceCollaborationProps } from './components/SetupSchoolPage';
+import { TeachersPage } from './components/TeachersPage';
 import { CommitteePage } from './components/CommitteePage';
 import { SupervisorsPage } from './components/SupervisorsPage';
 import { RoomsStudentsPage } from './components/RoomsStudentsPage';
@@ -97,6 +99,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'overview', label: 'Beranda & Ringkasan', icon: LayoutDashboard, group: 'setup' },
   { id: 'setup', label: 'Sekolah & Jenis Ujian', icon: Building2, group: 'setup' },
 
+  { id: 'teachers', label: 'Data Guru (Pokok)', icon: BookUser, group: 'master' },
   { id: 'committee', label: 'Data Panitia', icon: Users, group: 'master' },
   { id: 'supervisors', label: 'Data Pengawas', icon: UserCheck, group: 'master' },
   { id: 'rooms-students', label: 'Rombel, Ruang & Peserta', icon: DoorOpen, group: 'master' },
@@ -132,6 +135,9 @@ function loadDataFromStorageKey(storageKey: string): ExamAppData {
         ...DEFAULT_EXAM_DATA.school,
         ...parsed.school,
       },
+      teachers: Array.isArray(parsed.teachers)
+        ? parsed.teachers
+        : DEFAULT_EXAM_DATA.teachers,
       rombels:
         Array.isArray(parsed.rombels) && parsed.rombels.length > 0
           ? parsed.rombels
@@ -1063,11 +1069,26 @@ export default function App() {
               workspaceCollab={workspaceCollabProps}
             />
           )}
+          {activeSection === 'teachers' && (
+            <TeachersPage
+              data={data}
+              onUpdate={updateExamData}
+              onNavigate={handleNavigate}
+            />
+          )}
           {activeSection === 'committee' && (
-            <CommitteePage data={data} onUpdate={updateExamData} />
+            <CommitteePage
+              data={data}
+              onUpdate={updateExamData}
+              onNavigate={handleNavigate}
+            />
           )}
           {activeSection === 'supervisors' && (
-            <SupervisorsPage data={data} onUpdate={updateExamData} />
+            <SupervisorsPage
+              data={data}
+              onUpdate={updateExamData}
+              onNavigate={handleNavigate}
+            />
           )}
           {activeSection === 'rooms-students' && (
             <RoomsStudentsPage data={data} onUpdate={updateExamData} />

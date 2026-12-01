@@ -28,9 +28,11 @@ import {
   SKContent,
   Student,
   Supervisor,
+  Teacher,
 } from '../types/exam';
 
 export type SubcollectionName =
+  | 'teachers'
   | 'committee'
   | 'supervisors'
   | 'rooms'
@@ -72,6 +74,7 @@ const EXAM_TYPE_PRESETS: ReadonlySet<ExamTypePreset> = new Set([
 
 export function createEmptyExistingIdsMap(): ExistingIdsMap {
   return {
+    teachers: new Set(),
     committee: new Set(),
     supervisors: new Set(),
     rooms: new Set(),
@@ -255,6 +258,19 @@ function buildWorkspacePayload(uid: string, data: ExamAppData) {
   };
 }
 
+function buildTeacherPayload(uid: string, item: Teacher, idx: number) {
+  const id = sanitizeId(item.id, 'tch', idx);
+  return {
+    id,
+    ownerId: uid,
+    name: clampRequiredStr(item.name, 150, 'Guru'),
+    nip: clampStr(item.nip, 60, '-'),
+    rankOrPosition: clampStr(item.rankOrPosition ?? '', 150, ''),
+    subject: clampStr(item.subject ?? '', 120, ''),
+    sortOrder: idx,
+  };
+}
+
 function buildCommitteePayload(uid: string, item: CommitteeMember, idx: number) {
   const id = sanitizeId(item.id, 'com', idx);
   return {
@@ -384,6 +400,11 @@ export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
     };
   });
 
+  const teachers = (data.teachers ?? []).map((t, idx) => ({
+    ...t,
+    id: sanitizeId(t.id, 'tch', idx),
+  }));
+
   const committee = (data.committee ?? []).map((c, idx) => ({
     ...c,
     id: sanitizeId(c.id, 'com', idx),
@@ -414,6 +435,7 @@ export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
       50,
       40
     ),
+    teachers,
     committee,
     supervisors,
     rooms,
@@ -430,6 +452,7 @@ export function computeExamDataFingerprint(uid: string, data: ExamAppData): stri
   const norm = normalizeExamDataForCloud(data);
   return JSON.stringify({
     workspace: buildWorkspacePayload(uid, norm),
+    teachers: (norm.teachers ?? []).map((t, i) => buildTeacherPayload(uid, t, i)),
     committee: norm.committee.map((c, i) => buildCommitteePayload(uid, c, i)),
     supervisors: norm.supervisors.map((s, i) => buildSupervisorPayload(uid, s, i)),
     rooms: norm.rooms.map((r, i) => buildRoomPayload(uid, r, i)),
@@ -461,6 +484,15 @@ function collectSeedSubcollectionActions(
 ): { actions: BatchAction[]; seededIds: ExistingIdsMap } {
   const actions: BatchAction[] = [];
   const seededIds = createEmptyExistingIdsMap();
+
+  (norm.teachers ?? []).forEach((item, idx) => {
+    const payload = buildTeacherPayload(uid, item, idx);
+    seededIds.teachers.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'teachers', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
 
   norm.committee.forEach((item, idx) => {
     const payload = buildCommitteePayload(uid, item, idx);
@@ -521,6 +553,7 @@ function collectSeedSubcollectionActions(
 
 function hasAnySubcollectionItems(data: ExamAppData): boolean {
   return (
+    (data.teachers?.length ?? 0) > 0 ||
     (data.committee?.length ?? 0) > 0 ||
     (data.supervisors?.length ?? 0) > 0 ||
     (data.rooms?.length ?? 0) > 0 ||
@@ -1050,6 +1083,15 @@ export async function syncExamDataToFirestore(
   const prevNorm = prevSyncedData ? normalizeExamDataForCloud(prevSyncedData) : null;
 
   const nextIds: ExistingIdsMap = {
+    teachers: diffSubcollection(
+      uid,
+      'teachers',
+      norm.teachers ?? [],
+      prevNorm?.teachers ?? null,
+      existingIds.teachers,
+      buildTeacherPayload,
+      actions
+    ),
     committee: diffSubcollection(
       uid,
       'committee',
@@ -1116,6 +1158,18 @@ export async function syncExamDataToFirestore(
 
 function docSortOrder(d: DocumentData): number {
   return typeof d.sortOrder === 'number' && Number.isFinite(d.sortOrder) ? d.sortOrder : 0;
+}
+
+function mapTeacherDoc(d: DocumentData): Teacher {
+  return {
+    id: String(d.id ?? ''),
+    name: String(d.name ?? ''),
+    nip: String(d.nip ?? '-'),
+    ...(typeof d.rankOrPosition === 'string' && d.rankOrPosition
+      ? { rankOrPosition: d.rankOrPosition }
+      : {}),
+    ...(typeof d.subject === 'string' && d.subject ? { subject: d.subject } : {}),
+  };
 }
 
 function mapCommitteeDoc(d: DocumentData): CommitteeMember {
@@ -1224,6 +1278,7 @@ export function subscribeToWorkspaceRealtime(
   let workspaceDocData: DocumentData | null = null;
 
   const subReady: Record<SubcollectionName, boolean> = {
+    teachers: false,
     committee: false,
     supervisors: false,
     rooms: false,
@@ -1233,6 +1288,7 @@ export function subscribeToWorkspaceRealtime(
   };
 
   const subDocs: Record<SubcollectionName, Array<{ id: string; data: DocumentData }>> = {
+    teachers: [],
     committee: [],
     supervisors: [],
     rooms: [],
@@ -1269,6 +1325,7 @@ export function subscribeToWorkspaceRealtime(
     }
 
     const existingIds: ExistingIdsMap = {
+      teachers: new Set(subDocs.teachers.map((d) => d.id)),
       committee: new Set(subDocs.committee.map((d) => d.id)),
       supervisors: new Set(subDocs.supervisors.map((d) => d.id)),
       rooms: new Set(subDocs.rooms.map((d) => d.id)),
@@ -1276,6 +1333,10 @@ export function subscribeToWorkspaceRealtime(
       schedules: new Set(subDocs.schedules.map((d) => d.id)),
       certificates: new Set(subDocs.certificates.map((d) => d.id)),
     };
+
+    const teachers = [...subDocs.teachers]
+      .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
+      .map((d) => mapTeacherDoc(d.data));
 
     const committee = [...subDocs.committee]
       .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
@@ -1307,6 +1368,7 @@ export function subscribeToWorkspaceRealtime(
         Array.isArray(workspaceDocData.rombels) && workspaceDocData.rombels.length > 0
           ? clampStringList(workspaceDocData.rombels, 50, 40)
           : DEFAULT_ROMBELS,
+      teachers,
       committee,
       supervisors,
       rooms,
@@ -1399,6 +1461,7 @@ export function subscribeToWorkspaceRealtime(
 
   // 2. Subcollection listeners (all query with where('ownerId', '==', workspaceId) to satisfy allow list rules)
   const subNames: SubcollectionName[] = [
+    'teachers',
     'committee',
     'supervisors',
     'rooms',

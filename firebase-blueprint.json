@@ -78,6 +78,62 @@
         "updatedAt"
       ]
     },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Master teacher directory record belonging to a workspace for selecting committee members and exam supervisors.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "nip": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "rankOrPosition": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "nip",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "CommitteeMember": {
       "title": "CommitteeMember",
       "description": "Exam committee personnel member belonging to a workspace.",
@@ -644,6 +700,10 @@
     "/workspaces/{workspaceId}/members/{emailId}": {
       "schema": { "$ref": "#/entities/WorkspaceMember" },
       "description": "Authorized collaborator membership subcollection."
+    },
+    "/workspaces/{workspaceId}/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Master teacher directory subcollection."
     },
     "/workspaces/{workspaceId}/committee/{memberId}": {
       "schema": { "$ref": "#/entities/CommitteeMember" },

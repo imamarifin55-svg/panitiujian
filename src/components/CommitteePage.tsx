@@ -1,11 +1,25 @@
-import React, { useState } from 'react';
-import { Plus, Trash2, ArrowUp, ArrowDown, Pencil, Check, X } from 'lucide-react';
-import { CommitteeMember, ExamAppData } from '../types/exam';
+import React, { useMemo, useState } from 'react';
+import {
+  Plus,
+  Trash2,
+  ArrowUp,
+  ArrowDown,
+  Pencil,
+  Check,
+  X,
+  Users,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  ArrowRight,
+} from 'lucide-react';
+import { CommitteeMember, ExamAppData, NavSection, Teacher } from '../types/exam';
 import { generateId } from '../utils/formatters';
 
 interface CommitteePageProps {
   data: ExamAppData;
   onUpdate: (updater: (prev: ExamAppData) => ExamAppData) => void;
+  onNavigate?: (section: NavSection) => void;
 }
 
 const ROLE_PRESETS = [
@@ -20,7 +34,28 @@ const ROLE_PRESETS = [
   'Anggota / Pembantu Umum',
 ];
 
-export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) => {
+const DEFAULT_DUTIES_BY_ROLE: Record<string, string> = {
+  'Penanggung Jawab':
+    'Bertanggung jawab atas seluruh kebijakan, kelancaran, dan pelaporan pelaksanaan ujian.',
+  'Ketua Panitia':
+    'Mengkoordinasikan perencanaan, jadwal ujian, pengawas, serta evaluasi pelaksanaan harian.',
+  'Wakil Ketua':
+    'Membantu Ketua Panitia dalam pengawasan teknis pelaksanaan ujian dan koordinasi seksi.',
+  Sekretaris:
+    'Menyiapkan administrasi, SK, kartu peserta, daftar hadir, berita acara, dan pengarsipan.',
+  Bendahara:
+    'Menyusun rencana anggaran biaya ujian, mengelola pencairan, dan menyusun SPJ keuangan.',
+  'Koordinator Naskah & Soal':
+    'Mengumpulkan, memverifikasi, menggandakan, dan mendistribusikan naskah soal ujian per ruang.',
+  'Koordinator Ruang & Perlengkapan':
+    'Menata ruang ujian, denah tempat duduk, bel ujian, serta kebersihan dan kesiapan ruang.',
+  'Seksi Konsumsi':
+    'Menyiapkan dan mendistribusikan konsumsi bagi panitia dan pengawas ruang ujian.',
+  'Anggota / Pembantu Umum':
+    'Membantu kelancaran pelaksanaan ujian sesuai arahan Ketua Panitia.',
+};
+
+export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate, onNavigate }) => {
   const [name, setName] = useState('');
   const [nip, setNip] = useState('');
   const [rankOrPosition, setRankOrPosition] = useState('');
@@ -29,16 +64,104 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<CommitteeMember | null>(null);
 
+  // Master teacher picker state
+  const [showPicker, setShowPicker] = useState(true);
+  const [teacherSearch, setTeacherSearch] = useState('');
+  const [selectedTeacherIds, setSelectedTeacherIds] = useState<string[]>([]);
+  const [bulkRole, setBulkRole] = useState('Anggota / Pembantu Umum');
+  const [pickerNotice, setPickerNotice] = useState<string | null>(null);
+
+  const teachers = data.teachers ?? [];
+
+  const existingCommitteeNames = useMemo(() => {
+    return new Set(data.committee.map((c) => c.name.trim().toLowerCase()));
+  }, [data.committee]);
+
+  const filteredTeachers = useMemo(() => {
+    const q = teacherSearch.trim().toLowerCase();
+    if (!q) return teachers;
+    return teachers.filter(
+      (t) =>
+        t.name.toLowerCase().includes(q) ||
+        t.nip.toLowerCase().includes(q) ||
+        (t.rankOrPosition ?? '').toLowerCase().includes(q) ||
+        (t.subject ?? '').toLowerCase().includes(q)
+    );
+  }, [teachers, teacherSearch]);
+
+  const handleToggleTeacher = (id: string) => {
+    setSelectedTeacherIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleAddSelectedTeachers = () => {
+    if (selectedTeacherIds.length === 0) return;
+    const picked = teachers.filter((t) => selectedTeacherIds.includes(t.id));
+    if (picked.length === 0) return;
+
+    const chosenRole = bulkRole.trim() || 'Anggota / Pembantu Umum';
+    const defaultDuty =
+      DEFAULT_DUTIES_BY_ROLE[chosenRole] ||
+      'Membantu kelancaran pelaksanaan ujian sesuai arahan Ketua Panitia.';
+
+    let addedCount = 0;
+    onUpdate((prev) => {
+      const existingSet = new Set(prev.committee.map((c) => c.name.trim().toLowerCase()));
+      const newMembers: CommitteeMember[] = [];
+      picked.forEach((t) => {
+        if (existingSet.has(t.name.trim().toLowerCase())) return;
+        existingSet.add(t.name.trim().toLowerCase());
+        newMembers.push({
+          id: generateId('com'),
+          name: t.name.trim(),
+          nip: t.nip.trim() || '-',
+          rankOrPosition:
+            t.rankOrPosition?.trim() ||
+            (t.subject && t.subject !== '-' ? `Guru ${t.subject}` : 'Guru / Staf'),
+          role: chosenRole,
+          duties: defaultDuty,
+        });
+      });
+      addedCount = newMembers.length;
+      if (newMembers.length === 0) return prev;
+      return { ...prev, committee: [...prev.committee, ...newMembers] };
+    });
+
+    setSelectedTeacherIds([]);
+    if (addedCount > 0) {
+      setPickerNotice(`Berhasil menambahkan ${addedCount} guru ke Daftar Panitia sebagai ${chosenRole}.`);
+    } else {
+      setPickerNotice('Guru yang dipilih sudah terdaftar di Daftar Panitia.');
+    }
+    window.setTimeout(() => setPickerNotice(null), 4000);
+  };
+
+  const handlePrefillFromTeacher = (teacher: Teacher) => {
+    setName(teacher.name);
+    setNip(teacher.nip);
+    setRankOrPosition(
+      teacher.rankOrPosition ||
+        (teacher.subject && teacher.subject !== '-' ? `Guru ${teacher.subject}` : '')
+    );
+    setPickerNotice(`Data "${teacher.name}" diisikan ke formulir. Pilih Jabatan Panitia lalu klik Tambah Panitia.`);
+    window.setTimeout(() => setPickerNotice(null), 4000);
+  };
+
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const chosenRole = role.trim() || 'Anggota';
     const newMember: CommitteeMember = {
       id: generateId('com'),
       name: name.trim(),
       nip: nip.trim() || '-',
       rankOrPosition: rankOrPosition.trim() || 'Guru / Staf',
-      role: role.trim() || 'Anggota',
-      duties: duties.trim() || 'Membantu kelancaran pelaksanaan ujian sesuai arahan Ketua Panitia.',
+      role: chosenRole,
+      duties:
+        duties.trim() ||
+        DEFAULT_DUTIES_BY_ROLE[chosenRole] ||
+        'Membantu kelancaran pelaksanaan ujian sesuai arahan Ketua Panitia.',
     };
     onUpdate((prev) => ({ ...prev, committee: [...prev.committee, newMember] }));
     setName('');
@@ -81,11 +204,175 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-[#07225A]">Data Panitia Ujian</h1>
-        <p className="text-sm text-slate-600 mt-0.5">
-          Susunan ini otomatis dicetak ke Lampiran SK Panitia, Kartu Panitia, dan Daftar Hadir Panitia.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#07225A]">Data Panitia Ujian</h1>
+          <p className="text-sm text-slate-600 mt-0.5">
+            Pilih guru dari Data Pokok Guru atau tambahkan manual. Susunan ini otomatis dicetak ke Lampiran SK, Kartu Panitia, dan Daftar Hadir.
+          </p>
+        </div>
+        {onNavigate && (
+          <button
+            type="button"
+            onClick={() => onNavigate('teachers')}
+            className="px-3.5 py-2 text-xs font-medium text-[#0A2E73] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1.5 self-start shrink-0 cursor-pointer"
+          >
+            Kelola Data Pokok Guru ({teachers.length}) <ArrowRight className="w-3.5 h-3.5 text-amber-600" />
+          </button>
+        )}
+      </div>
+
+      {/* Picker from Data Pokok Guru */}
+      <div className="bg-white border border-blue-200/80 rounded-xl shadow-sm overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowPicker((v) => !v)}
+          className="w-full px-5 py-3.5 bg-[#F5F9FF]/80 border-b border-blue-100 flex items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <Users className="w-4 h-4 text-[#0C3B8E] shrink-0" />
+            <div>
+              <h2 className="text-sm font-semibold text-[#07225A]">
+                Pilih dari Data Pokok Guru ({teachers.length} Guru Tersedia)
+              </h2>
+              <p className="text-xs text-slate-600">
+                Centang beberapa guru sekaligus untuk langsung dijadikan Panitia, atau klik "Isi Form" untuk mengatur jabatan satu per satu.
+              </p>
+            </div>
+          </div>
+          {showPicker ? (
+            <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+          )}
+        </button>
+
+        {showPicker && (
+          <div className="p-5 space-y-4">
+            {pickerNotice && (
+              <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-800">
+                {pickerNotice}
+              </div>
+            )}
+
+            {teachers.length === 0 ? (
+              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <span className="text-slate-600">
+                  Data Pokok Guru masih kosong. Impor Excel atau isi daftar guru terlebih dahulu agar bisa langsung dipilih di sini.
+                </span>
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('teachers')}
+                    className="px-3 py-1.5 font-semibold text-white bg-[#07225A] rounded-lg hover:bg-[#0C3B8E] shrink-0 cursor-pointer"
+                  >
+                    Buka Menu Data Guru
+                  </button>
+                )}
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="relative flex-1 max-w-sm">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={teacherSearch}
+                      onChange={(e) => setTeacherSearch(e.target.value)}
+                      placeholder="Cari nama guru, NIP, jabatan..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs border border-blue-200 rounded-lg focus:outline-none focus:border-[#0C3B8E]"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="text-xs font-medium text-slate-700">Jabatan Panitia:</label>
+                    <select
+                      value={bulkRole}
+                      onChange={(e) => setBulkRole(e.target.value)}
+                      className="px-3 py-1.5 text-xs border border-blue-200 rounded-lg bg-white focus:outline-none focus:border-[#0C3B8E]"
+                    >
+                      {ROLE_PRESETS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={selectedTeacherIds.length === 0}
+                      onClick={handleAddSelectedTeachers}
+                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-xs disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                    >
+                      + Tambah Terpilih ({selectedTeacherIds.length})
+                    </button>
+                  </div>
+                </div>
+
+                <div className="max-h-60 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
+                  {filteredTeachers.length === 0 ? (
+                    <p className="p-4 text-center text-xs text-slate-500">
+                      Tidak ada guru yang cocok dengan pencarian.
+                    </p>
+                  ) : (
+                    filteredTeachers.map((teacher) => {
+                      const alreadyCommittee = existingCommitteeNames.has(
+                        teacher.name.trim().toLowerCase()
+                      );
+                      const checked = selectedTeacherIds.includes(teacher.id);
+
+                      return (
+                        <div
+                          key={teacher.id}
+                          className={`px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs ${
+                            alreadyCommittee ? 'bg-slate-50/70' : 'hover:bg-blue-50/40'
+                          }`}
+                        >
+                          <label className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              disabled={alreadyCommittee}
+                              checked={checked}
+                              onChange={() => handleToggleTeacher(teacher.id)}
+                              className="w-4 h-4 accent-[#07225A] rounded cursor-pointer disabled:opacity-40"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-slate-900 truncate">
+                                  {teacher.name}
+                                </span>
+                                {alreadyCommittee && (
+                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded">
+                                    Sudah Panitia
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                NIP. {teacher.nip || '-'}
+                                {teacher.rankOrPosition ? ` · ${teacher.rankOrPosition}` : ''}
+                                {teacher.subject && teacher.subject !== '-'
+                                  ? ` · Mapel: ${teacher.subject}`
+                                  : ''}
+                              </p>
+                            </div>
+                          </label>
+                          {!alreadyCommittee && (
+                            <button
+                              type="button"
+                              onClick={() => handlePrefillFromTeacher(teacher)}
+                              className="px-2.5 py-1 text-[11px] font-medium text-[#0A2E73] bg-white border border-blue-200 rounded hover:bg-blue-50 shrink-0 cursor-pointer"
+                            >
+                              Isi Form
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Add Form */}
@@ -170,7 +457,7 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
           <div className="p-10 text-center">
             <p className="text-sm font-medium text-slate-700">Belum ada data panitia ujian.</p>
             <p className="text-xs text-slate-500 mt-1">
-              Tambahkan personel menggunakan formulir di atas untuk mengisi SK, Kartu Panitia, dan Daftar Hadir.
+              Pilih guru dari Data Pokok Guru atau tambahkan personel menggunakan formulir di atas.
             </p>
           </div>
         ) : (
@@ -261,7 +548,7 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
                             <button
                               type="button"
                               onClick={saveEdit}
-                              className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded"
+                              className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded cursor-pointer"
                               title="Simpan"
                             >
                               <Check className="w-4 h-4" />
@@ -272,7 +559,7 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
                                 setEditingId(null);
                                 setEditDraft(null);
                               }}
-                              className="p-1.5 text-slate-500 hover:bg-slate-100 rounded"
+                              className="p-1.5 text-slate-500 hover:bg-slate-100 rounded cursor-pointer"
                               title="Batal"
                             >
                               <X className="w-4 h-4" />
@@ -284,7 +571,7 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
                               type="button"
                               onClick={() => handleMove(index, -1)}
                               disabled={index === 0}
-                              className="p-1.5 text-slate-500 hover:bg-slate-100 rounded disabled:opacity-30"
+                              className="p-1.5 text-slate-500 hover:bg-slate-100 rounded disabled:opacity-30 cursor-pointer"
                               title="Naikkan urutan"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
@@ -293,7 +580,7 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
                               type="button"
                               onClick={() => handleMove(index, 1)}
                               disabled={index === data.committee.length - 1}
-                              className="p-1.5 text-slate-500 hover:bg-slate-100 rounded disabled:opacity-30"
+                              className="p-1.5 text-slate-500 hover:bg-slate-100 rounded disabled:opacity-30 cursor-pointer"
                               title="Turunkan urutan"
                             >
                               <ArrowDown className="w-3.5 h-3.5" />
@@ -301,7 +588,7 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
                             <button
                               type="button"
                               onClick={() => startEdit(member)}
-                              className="p-1.5 text-slate-500 hover:text-blue-800 hover:bg-blue-50 rounded"
+                              className="p-1.5 text-slate-500 hover:text-blue-800 hover:bg-blue-50 rounded cursor-pointer"
                               title="Edit"
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -309,7 +596,7 @@ export const CommitteePage: React.FC<CommitteePageProps> = ({ data, onUpdate }) 
                             <button
                               type="button"
                               onClick={() => handleDelete(member.id)}
-                              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded"
+                              className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
                               title="Hapus"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
