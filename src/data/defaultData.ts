@@ -1,5 +1,9 @@
 import { ExamAppData, ExamTypePreset } from '../types/exam';
-import { autoAssignSupervisors } from '../utils/formatters';
+import {
+  autoAssignSupervisors,
+  autoDistributeByRombelRoom,
+  buildRoomsFromRombels,
+} from '../utils/formatters';
 
 export const DEFAULT_ROMBELS: string[] = [
   '7.1',
@@ -126,11 +130,7 @@ const initialSchedules = [
   },
 ];
 
-const initialRooms = [
-  { id: 'room_1', code: 'R-01', name: 'Ruang 01', location: 'Ruang Kelas 7.1 (Lantai 1)', capacity: 12 },
-  { id: 'room_2', code: 'R-02', name: 'Ruang 02', location: 'Ruang Kelas 7.2 (Lantai 1)', capacity: 12 },
-  { id: 'room_3', code: 'R-03', name: 'Ruang 03', location: 'Ruang Kelas 8.1 (Lantai 2)', capacity: 12 },
-];
+const initialRooms = buildRoomsFromRombels(DEFAULT_ROMBELS, 36);
 
 const initialSupervisors = [
   { id: 'sup_1', code: '01', name: 'Budi Santoso, S.Pd.', nip: '19820312 200902 1 003', subject: 'Matematika' },
@@ -139,6 +139,12 @@ const initialSupervisors = [
   { id: 'sup_4', code: '04', name: 'Dewi Lestari, S.Pd.', nip: '19880425 201402 2 004', subject: 'Bahasa Inggris' },
   { id: 'sup_5', code: '05', name: 'Rizky Pratama, S.Kom.', nip: '19910910 201903 1 006', subject: 'Informatika' },
   { id: 'sup_6', code: '06', name: 'Nurul Hidayah, S.Ag.', nip: '19840118 201101 2 009', subject: 'Pendidikan Agama' },
+  { id: 'sup_7', code: '07', name: 'Eko Prasetyo, S.Pd.', nip: '19860512 201402 1 003', subject: 'IPS Terpadu' },
+  { id: 'sup_8', code: '08', name: 'Fitri Handayani, S.Pd.', nip: '19890822 201503 2 007', subject: 'PPKn' },
+  { id: 'sup_9', code: '09', name: 'Ahmad Zulfikar, S.Pd.', nip: '19900217 201801 1 002', subject: 'Seni Budaya' },
+  { id: 'sup_10', code: '10', name: 'Lestari Wulandari, S.Pd.', nip: '19871109 201403 2 005', subject: 'Bahasa Daerah' },
+  { id: 'sup_11', code: '11', name: 'Dian Kurniawan, S.Pd.', nip: '19920403 201903 1 008', subject: 'PJOK' },
+  { id: 'sup_12', code: '12', name: 'Rina Kusuma, S.Pd.', nip: '19850914 201101 2 012', subject: 'Prakarya' },
 ];
 
 const sampleStudentNames: Array<[string, string, 'L' | 'P', string]> = [
@@ -177,23 +183,21 @@ const sampleStudentNames: Array<[string, string, 'L' | 'P', string]> = [
   ['007124033', 'Galih Permana', 'L', '9.4'],
 ];
 
-const initialStudents = sampleStudentNames.map(([nisn, name, gender, className], idx) => {
-  const roomIndex = Math.min(initialRooms.length - 1, Math.floor(idx / 11));
-  const seatNumber = (idx % 11) + 1;
-  const room = initialRooms[roomIndex] ?? initialRooms[0];
-  const roomNum = String(roomIndex + 1).padStart(2, '0');
-  const seq = String(idx + 1).padStart(3, '0');
-  return {
+const initialStudents = autoDistributeByRombelRoom(
+  sampleStudentNames.map(([nisn, name, gender, className], idx) => ({
     id: `stu_${idx + 1}`,
     nisn,
     name,
     gender,
     className,
-    roomId: room.id,
-    seatNumber,
-    participantNumber: `26-01-${roomNum}-${seq}`,
-  };
-});
+    roomId: '',
+    seatNumber: 0,
+    participantNumber: '',
+  })),
+  DEFAULT_ROMBELS,
+  initialRooms,
+  '26-01'
+);
 
 export const DEFAULT_EXAM_DATA: ExamAppData = {
   school: {
@@ -369,9 +373,7 @@ export function createEmptyExamData(): ExamAppData {
     committee: [],
     supervisors: [],
     rombels: DEFAULT_ROMBELS,
-    rooms: [
-      { id: 'room_1', code: 'R-01', name: 'Ruang 01', location: 'Ruang Kelas 7.1', capacity: 20 },
-    ],
+    rooms: initialRooms,
     students: [],
     schedules: [],
     supervisorAssignments: {},

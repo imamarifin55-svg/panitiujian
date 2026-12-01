@@ -14,11 +14,14 @@ import {
 import { ExamAppData, ExamRoom, Student } from '../types/exam';
 import { DEFAULT_ROMBELS } from '../data/defaultData';
 import {
+  autoDistributeByRombelRoom,
   autoDistributeMixedAllGrades,
   autoDistributeMixedTwoGroups,
   autoDistributeStudents,
+  buildRoomsFromRombels,
   downloadStudentExcelTemplate,
   extractGradeLevel,
+  findMatchingRoomForRombel,
   generateId,
   parseStudentExcelFile,
 } from '../utils/formatters';
@@ -55,7 +58,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
   const [showExcelPanel, setShowExcelPanel] = useState(false);
   const [excelImportMode, setExcelImportMode] = useState<'append' | 'replace'>('replace');
   const [showDistributePanel, setShowDistributePanel] = useState(false);
-  const [distMode, setDistMode] = useState<'mix-two' | 'mix-all' | 'by-class'>('mix-two');
+  const [distMode, setDistMode] = useState<'by-rombel-room' | 'mix-two' | 'mix-all' | 'by-class'>('by-rombel-room');
   const [spreadEvenly, setSpreadEvenly] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -206,15 +209,48 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
     showNotice('Daftar 12 rombel standar (7.1–7.4, 8.1–8.4, 9.1–9.4) dipulihkan.');
   };
 
+  const handleSyncRoomsWithRombels = () => {
+    onUpdate((prev) => {
+      const targetRombels = prev.rombels.length > 0 ? prev.rombels : DEFAULT_ROMBELS;
+      const syncedRooms = targetRombels.map((rb, idx) => {
+        const num = String(idx + 1).padStart(2, '0');
+        const existing = prev.rooms[idx];
+        return {
+          id: existing?.id || `room_${idx + 1}`,
+          code: `R-${num}`,
+          name: `Ruang ${num}`,
+          location: `Ruang Kelas ${rb}`,
+          capacity: Math.max(existing?.capacity ?? 36, 36),
+        };
+      });
+      const distributed = autoDistributeByRombelRoom(
+        prev.students,
+        targetRombels,
+        syncedRooms,
+        prev.exam.participantNumberPrefix
+      );
+      return {
+        ...prev,
+        rombels: targetRombels,
+        rooms: syncedRooms,
+        students: distributed,
+      };
+    });
+    showNotice(
+      `Berhasil membuat ${data.rombels.length} ruang sesuai jumlah rombel (Ruang 01 = ${data.rombels[0] ?? '7.1'}, dst.) dan memetakan semua peserta otomatis.`
+    );
+  };
+
   const handleAddStudent = (e: React.FormEvent) => {
     e.preventDefault();
     if (!stuName.trim()) return;
-    const targetRoomId = stuRoomId || data.rooms[0]?.id || '';
+    const chosenRombel = stuClass.trim() || data.rombels[0] || '7.1';
+    const matchedRoom = findMatchingRoomForRombel(chosenRombel, data.rombels, data.rooms);
+    const targetRoomId = stuRoomId || matchedRoom?.id || data.rooms[0]?.id || '';
     const existingInRoom = data.students.filter((s) => s.roomId === targetRoomId).length;
     const seq = String(data.students.length + 1).padStart(3, '0');
     const roomIdx = Math.max(0, data.rooms.findIndex((r) => r.id === targetRoomId));
     const roomNum = String(roomIdx + 1).padStart(2, '0');
-    const chosenRombel = stuClass.trim() || data.rombels[0] || '7.1';
 
     const newStudent: Student = {
       id: generateId('stu'),
@@ -263,17 +299,22 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
 
       onUpdate((prev) => {
         const mergedRombels = Array.from(new Set([...prev.rombels, ...detectedRombels]));
+        const nextRooms =
+          prev.rooms.length < mergedRombels.length
+            ? buildRoomsFromRombels(mergedRombels, 36)
+            : prev.rooms;
         const combined =
           excelImportMode === 'replace' ? newStudents : [...prev.students, ...newStudents];
-        const distributed = autoDistributeStudents(
+        const distributed = autoDistributeByRombelRoom(
           combined,
-          prev.rooms,
-          prev.exam.participantNumberPrefix,
-          'by-class'
+          mergedRombels,
+          nextRooms,
+          prev.exam.participantNumberPrefix
         );
         return {
           ...prev,
           rombels: mergedRombels,
+          rooms: nextRooms,
           students: distributed,
         };
       });
@@ -292,7 +333,28 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
 
   const handleApplyDistribution = () => {
     if (data.rooms.length === 0 || data.students.length === 0) return;
-    if (distMode === 'mix-two') {
+    if (distMode === 'by-rombel-room') {
+      onUpdate((prev) => {
+        const targetRombels = prev.rombels.length > 0 ? prev.rombels : DEFAULT_ROMBELS;
+        const targetRooms =
+          prev.rooms.length < targetRombels.length
+            ? buildRoomsFromRombels(targetRombels, 36)
+            : prev.rooms;
+        return {
+          ...prev,
+          rooms: targetRooms,
+          students: autoDistributeByRombelRoom(
+            prev.students,
+            targetRombels,
+            targetRooms,
+            prev.exam.participantNumberPrefix
+          ),
+        };
+      });
+      showNotice(
+        'Setiap rombel otomatis ditempatkan ke ruangnya masing-masing (Ruang 01 = 7.1, Ruang 02 = 7.2, dst.).'
+      );
+    } else if (distMode === 'mix-two') {
       if (resolvedGradeA === resolvedGradeB) {
         showNotice('Pilih dua tingkat kelas yang berbeda untuk mode campur 50% : 50%.');
         return;
@@ -492,6 +554,25 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
         </div>
       ) : activeTab === 'rooms' ? (
         <div className="space-y-6">
+          <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-[#07225A]">
+                Pengaturan Standar: 1 Ruang per Rombel ({data.rombels.length} Rombel = {data.rombels.length} Ruang)
+              </p>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Ruang 01 otomatis untuk siswa kelas {data.rombels[0] ?? '7.1'}, Ruang 02 untuk kelas {data.rombels[1] ?? '7.2'}, dan seterusnya.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSyncRoomsWithRombels}
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
+            >
+              <Wand2 className="w-3.5 h-3.5 text-amber-300" />
+              Buat {data.rombels.length} Ruang Sesuai Rombel & Petakan Siswa
+            </button>
+          </div>
+
           <form onSubmit={handleAddRoom} className="bg-white border border-slate-200 rounded-xl p-5">
             <h2 className="text-sm font-semibold text-slate-900 mb-3">Tambah Ruang Ujian</h2>
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
@@ -616,7 +697,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                 onClick={() => setShowDistributePanel((v) => !v)}
                 className="px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
-                <Shuffle className="w-3.5 h-3.5 text-amber-300" /> Atur Bagi Ruang (Campur 50:50 / Urut)
+                <Shuffle className="w-3.5 h-3.5 text-amber-300" /> Atur Bagi Ruang (Per Rombel / Campur)
               </button>
               <button
                 type="button"
@@ -801,11 +882,27 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setDistMode('by-rombel-room')}
+                  className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
+                    distMode === 'by-rombel-room'
+                      ? 'border-blue-800 bg-blue-50/50'
+                      : 'border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <p className="text-xs font-semibold text-slate-900">
+                    1 Ruang per Rombel (Default)
+                  </p>
+                  <p className="text-[11px] text-slate-600 mt-1">
+                    Ruang 01 = {data.rombels[0] ?? '7.1'}, Ruang 02 = {data.rombels[1] ?? '7.2'}, dst. Semua siswa otomatis masuk ruang kelasnya.
+                  </p>
+                </button>
                 <button
                   type="button"
                   onClick={() => setDistMode('mix-two')}
-                  className={`text-left p-3.5 rounded-lg border transition-colors ${
+                  className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
                     distMode === 'mix-two'
                       ? 'border-blue-800 bg-blue-50/50'
                       : 'border-slate-200 hover:bg-slate-50'
@@ -821,7 +918,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                 <button
                   type="button"
                   onClick={() => setDistMode('mix-all')}
-                  className={`text-left p-3.5 rounded-lg border transition-colors ${
+                  className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
                     distMode === 'mix-all'
                       ? 'border-blue-800 bg-blue-50/50'
                       : 'border-slate-200 hover:bg-slate-50'
@@ -837,17 +934,17 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                 <button
                   type="button"
                   onClick={() => setDistMode('by-class')}
-                  className={`text-left p-3.5 rounded-lg border transition-colors ${
+                  className={`text-left p-3.5 rounded-lg border transition-colors cursor-pointer ${
                     distMode === 'by-class'
                       ? 'border-blue-800 bg-blue-50/50'
                       : 'border-slate-200 hover:bg-slate-50'
                   }`}
                 >
                   <p className="text-xs font-semibold text-slate-900">
-                    Urut per Rombel (Tidak Dicampur)
+                    Urut per Rombel (Isi Penuh)
                   </p>
                   <p className="text-[11px] text-slate-600 mt-1">
-                    Peserta disusun berurutan sesuai abjad rombel dan nama masing-masing.
+                    Peserta disusun berurutan sesuai abjad rombel mengisi kapasitas tiap ruang secara penuh.
                   </p>
                 </button>
               </div>
@@ -965,7 +1062,14 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                 <label className="block text-xs font-medium text-slate-700 mb-1">Rombel</label>
                 <select
                   value={stuClass}
-                  onChange={(e) => setStuClass(e.target.value)}
+                  onChange={(e) => {
+                    const nextClass = e.target.value;
+                    setStuClass(nextClass);
+                    const matched = findMatchingRoomForRombel(nextClass, data.rombels, data.rooms);
+                    if (matched) {
+                      setStuRoomId(matched.id);
+                    }
+                  }}
                   className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
                 >
                   {data.rombels.map((rb) => (
@@ -1062,10 +1166,21 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                             value={stu.className}
                             onChange={(e) => {
                               const val = e.target.value;
+                              const matched = findMatchingRoomForRombel(
+                                val,
+                                data.rombels,
+                                data.rooms
+                              );
                               onUpdate((prev) => ({
                                 ...prev,
                                 students: prev.students.map((s) =>
-                                  s.id === stu.id ? { ...s, className: val } : s
+                                  s.id === stu.id
+                                    ? {
+                                        ...s,
+                                        className: val,
+                                        roomId: matched ? matched.id : s.roomId,
+                                      }
+                                    : s
                                 ),
                               }));
                             }}

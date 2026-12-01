@@ -197,6 +197,78 @@ function finalizeRoomAssignments(
   return result;
 }
 
+export function buildRoomsFromRombels(rombels: string[], capacity = 36): ExamRoom[] {
+  const safeCap = Math.max(1, Math.round(capacity) || 36);
+  return rombels.map((rb, idx) => {
+    const num = String(idx + 1).padStart(2, '0');
+    return {
+      id: `room_${idx + 1}`,
+      code: `R-${num}`,
+      name: `Ruang ${num}`,
+      location: `Ruang Kelas ${rb}`,
+      capacity: safeCap,
+    };
+  });
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function findMatchingRoomForRombel(
+  className: string,
+  rombels: string[],
+  rooms: ExamRoom[]
+): ExamRoom | undefined {
+  if (rooms.length === 0) return undefined;
+  const cleanClass = className.trim();
+  if (cleanClass) {
+    const tokenRegex = new RegExp(`(^|[^a-z0-9])${escapeRegExp(cleanClass)}([^a-z0-9]|$)`, 'i');
+    const byLocation = rooms.find(
+      (r) => tokenRegex.test(r.location) || tokenRegex.test(r.name)
+    );
+    if (byLocation) return byLocation;
+
+    const rombelIdx = rombels.findIndex(
+      (rb) => rb.trim().toLowerCase() === cleanClass.toLowerCase()
+    );
+    if (rombelIdx >= 0 && rombelIdx < rooms.length) {
+      return rooms[rombelIdx];
+    }
+  }
+  return undefined;
+}
+
+export function autoDistributeByRombelRoom(
+  students: Student[],
+  rombels: string[],
+  rooms: ExamRoom[],
+  prefix: string
+): Student[] {
+  if (rooms.length === 0 || students.length === 0) return students;
+
+  const buckets: Record<string, Student[]> = {};
+  rooms.forEach((r) => {
+    buckets[r.id] = [];
+  });
+
+  const sorted = [...students].sort((a, b) => {
+    const c = a.className.localeCompare(b.className);
+    return c !== 0 ? c : a.name.localeCompare(b.name);
+  });
+
+  sorted.forEach((student) => {
+    const matched = findMatchingRoomForRombel(student.className, rombels, rooms);
+    const fallback = rooms[rooms.length - 1];
+    const targetRoom = matched ?? fallback;
+    if (targetRoom) {
+      buckets[targetRoom.id].push(student);
+    }
+  });
+
+  return finalizeRoomAssignments(buckets, rooms, prefix);
+}
+
 export function autoDistributeStudents(
   students: Student[],
   rooms: ExamRoom[],
