@@ -157,7 +157,7 @@ export const DocCoverLaporan: React.FC<DocCoverLaporanProps> = ({ data }) => {
                     src={data.school.logoDataUrl}
                     alt={`Logo ${data.school.schoolName}`}
                     referrerPolicy="no-referrer"
-                    className="w-44 h-44 object-contain"
+                    className="w-44 h-44 object-contain mix-blend-multiply"
                   />
                 ) : (
                   <SchoolEmblemSVG className="w-44 h-44" />

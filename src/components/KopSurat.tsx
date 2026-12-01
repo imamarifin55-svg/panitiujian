@@ -55,14 +55,14 @@ export const KopSurat: React.FC<KopSuratProps> = ({ school, compact = false }) =
               src={school.pemkabLogoDataUrl}
               alt="Logo Pemerintah Daerah"
               referrerPolicy="no-referrer"
-              className={`${imgSize} object-contain`}
+              className={`${imgSize} object-contain mix-blend-multiply`}
             />
           ) : hasSchool ? (
             <img
               src={school.logoDataUrl}
               alt={`Logo ${school.schoolName}`}
               referrerPolicy="no-referrer"
-              className={`${imgSize} object-contain`}
+              className={`${imgSize} object-contain mix-blend-multiply`}
             />
           ) : (
             <SchoolEmblemSVG className={imgSize} />
@@ -111,7 +111,7 @@ export const KopSurat: React.FC<KopSuratProps> = ({ school, compact = false }) =
               src={school.logoDataUrl}
               alt={`Logo ${school.schoolName}`}
               referrerPolicy="no-referrer"
-              className={`${imgSize} object-contain`}
+              className={`${imgSize} object-contain mix-blend-multiply`}
             />
           ) : hasPemkab ? (
             <SchoolEmblemSVG className={imgSize} />

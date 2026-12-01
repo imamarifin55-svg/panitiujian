@@ -150,7 +150,7 @@ export const DocKartuPeserta: React.FC<DocKartuPesertaProps> = ({ data }) => {
                             src={data.school.logoDataUrl}
                             alt="Logo"
                             referrerPolicy="no-referrer"
-                            className="w-8 h-8 object-contain shrink-0"
+                            className="w-8 h-8 object-contain shrink-0 mix-blend-multiply"
                           />
                         ) : (
                           <SchoolEmblemSVG className="w-8 h-8 shrink-0" />

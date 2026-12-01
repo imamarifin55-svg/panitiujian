@@ -651,16 +651,16 @@ export const SetupSchoolPage: React.FC<SetupSchoolPageProps> = ({
             {/* Logo Pemkab */}
             <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                <div className="w-12 h-12 flex items-center justify-center shrink-0">
                   {data.school.pemkabLogoDataUrl ? (
                     <img
                       src={data.school.pemkabLogoDataUrl}
                       alt="Logo Pemkab"
                       referrerPolicy="no-referrer"
-                      className="w-10 h-10 object-contain"
+                      className="w-11 h-11 object-contain mix-blend-multiply"
                     />
                   ) : (
-                    <PemkabEmblemSVG className="w-10 h-10" />
+                    <PemkabEmblemSVG className="w-11 h-11" />
                   )}
                 </div>
                 <div className="min-w-0">
@@ -699,16 +699,16 @@ export const SetupSchoolPage: React.FC<SetupSchoolPageProps> = ({
             {/* Logo Sekolah */}
             <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-lg border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                <div className="w-12 h-12 flex items-center justify-center shrink-0">
                   {data.school.logoDataUrl ? (
                     <img
                       src={data.school.logoDataUrl}
                       alt="Logo Sekolah"
                       referrerPolicy="no-referrer"
-                      className="w-10 h-10 object-contain"
+                      className="w-11 h-11 object-contain mix-blend-multiply"
                     />
                   ) : (
-                    <SchoolEmblemSVG className="w-10 h-10" />
+                    <SchoolEmblemSVG className="w-11 h-11" />
                   )}
                 </div>
                 <div className="min-w-0">

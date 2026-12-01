@@ -135,16 +135,16 @@ export const DocKartuPanitia: React.FC<DocKartuPanitiaProps> = ({ data }) => {
                           title="Area lubang gantungan tali nametag"
                         />
                         <div className="flex items-center justify-center gap-2">
-                          <div className="w-7 h-7 bg-white rounded flex items-center justify-center p-0.5 shrink-0">
+                          <div className="w-7 h-7 flex items-center justify-center shrink-0">
                             {data.school.logoDataUrl ? (
                               <img
                                 src={data.school.logoDataUrl}
                                 alt="Logo"
                                 referrerPolicy="no-referrer"
-                                className="w-6 h-6 object-contain"
+                                className="w-7 h-7 object-contain"
                               />
                             ) : (
-                              <SchoolEmblemSVG className="w-6 h-6" />
+                              <SchoolEmblemSVG className="w-7 h-7" />
                             )}
                           </div>
                           <div className="min-w-0 text-left leading-tight">
@@ -222,16 +222,16 @@ export const DocKartuPanitia: React.FC<DocKartuPanitiaProps> = ({ data }) => {
 
                       {/* Card Header */}
                       <div className={`${headerBg} relative z-10 px-3 py-2 flex items-center gap-2.5 border-b border-slate-900`}>
-                        <div className="w-8 h-8 bg-white rounded flex items-center justify-center p-0.5 shrink-0">
+                        <div className="w-8 h-8 flex items-center justify-center shrink-0">
                           {data.school.logoDataUrl ? (
                             <img
                               src={data.school.logoDataUrl}
                               alt="Logo"
                               referrerPolicy="no-referrer"
-                              className="w-7 h-7 object-contain"
+                              className="w-8 h-8 object-contain"
                             />
                           ) : (
-                            <SchoolEmblemSVG className="w-7 h-7" />
+                            <SchoolEmblemSVG className="w-8 h-8" />
                           )}
                         </div>
                         <div className="min-w-0 flex-1 leading-tight">

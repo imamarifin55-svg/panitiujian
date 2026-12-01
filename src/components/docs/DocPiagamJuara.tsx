@@ -694,13 +694,13 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
 
     const SchoolHeaderBlock = (
       <div className="relative z-10 flex items-center justify-between gap-4 border-b border-slate-200 pb-3">
-        <div className="w-14 h-14 flex items-center justify-center shrink-0 bg-white/95 rounded-lg p-1">
+        <div className="w-14 h-14 flex items-center justify-center shrink-0">
           {data.school.pemkabLogoDataUrl ? (
             <img
               src={data.school.pemkabLogoDataUrl}
               alt="Logo Pemkab"
               referrerPolicy="no-referrer"
-              className="w-12 h-12 object-contain"
+              className="w-12 h-12 object-contain mix-blend-multiply"
             />
           ) : (
             <PemkabEmblemSVG className="w-12 h-12" />
@@ -745,13 +745,13 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
           )}
         </div>
 
-        <div className="w-14 h-14 flex items-center justify-center shrink-0 bg-white/95 rounded-lg p-1">
+        <div className="w-14 h-14 flex items-center justify-center shrink-0">
           {data.school.logoDataUrl ? (
             <img
               src={data.school.logoDataUrl}
               alt={`Logo ${data.school.schoolName}`}
               referrerPolicy="no-referrer"
-              className="w-12 h-12 object-contain"
+              className="w-12 h-12 object-contain mix-blend-multiply"
             />
           ) : (
             <SchoolEmblemSVG className="w-12 h-12" />

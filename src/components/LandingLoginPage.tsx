@@ -185,16 +185,16 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
           <div className="p-6 sm:p-8 space-y-5">
             {/* School Identity Header */}
             <div className="flex flex-col items-center text-center space-y-3 pb-4 border-b border-blue-100">
-              <div className="w-16 h-16 rounded-xl border border-amber-300/80 bg-gradient-to-b from-amber-50/40 to-white flex items-center justify-center p-1.5 shadow-sm">
+              <div className="flex items-center justify-center">
                 {data.school.logoDataUrl ? (
                   <img
                     src={data.school.logoDataUrl}
                     alt={`Logo ${data.school.schoolName}`}
                     referrerPolicy="no-referrer"
-                    className="w-12 h-12 object-contain"
+                    className="w-16 h-16 object-contain mix-blend-multiply"
                   />
                 ) : (
-                  <SchoolEmblemSVG className="w-12 h-12" />
+                  <SchoolEmblemSVG className="w-16 h-16" />
                 )}
               </div>
               <div className="space-y-1 min-w-0 w-full">
