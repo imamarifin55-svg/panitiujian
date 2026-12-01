@@ -50,10 +50,14 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   const [bgFailed, setBgFailed] = useState(false);
 
   const [showOpenNewTabTip, setShowOpenNewTabTip] = useState(false);
+  const [consoleSetupUrl, setConsoleSetupUrl] = useState<{ label: string; url: string } | null>(
+    null
+  );
 
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
     setShowOpenNewTabTip(false);
+    setConsoleSetupUrl(null);
     setGoogleLoading(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
@@ -71,6 +75,10 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
         typeof window !== 'undefined' ? window.location.hostname : '';
 
       if (code === 'auth/unauthorized-domain') {
+        setConsoleSetupUrl({
+          label: 'Buka Pengaturan Authorized Domains di Firebase Console →',
+          url: 'https://console.firebase.google.com/project/gen-lang-client-0264495138/authentication/settings',
+        });
         setErrorMsg(
           `Domain "${currentHost}" belum terdaftar di Authorized Domains Firebase Console (Authentication → Settings → Authorized domains). Tambahkan domain tersebut atau buka dari URL resmi proyek.`
         );
@@ -115,6 +123,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
 
     setErrorMsg(null);
     setShowOpenNewTabTip(false);
+    setConsoleSetupUrl(null);
     setLoading(true);
     try {
       const resolvedEmail = resolveLoginEmail(username);
@@ -123,14 +132,22 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
     } catch (err) {
       const code = (err as { code?: string })?.code ?? '';
       if (code === 'auth/operation-not-allowed') {
+        setConsoleSetupUrl({
+          label: 'Aktifkan Email/Password di Firebase Console →',
+          url: 'https://console.firebase.google.com/project/gen-lang-client-0264495138/authentication/providers',
+        });
         setErrorMsg(
-          'Login Email/Password belum diaktifkan di Firebase Console. Aktifkan di Authentication → Sign-in method → Email/Password.'
+          'Login Email/Password belum diaktifkan di Firebase Console. Aktifkan di Authentication → Sign-in method → Email/Password, lalu tambahkan akun di tab Users.'
         );
       } else if (
         code === 'auth/invalid-credential' ||
         code === 'auth/wrong-password' ||
         code === 'auth/user-not-found'
       ) {
+        setConsoleSetupUrl({
+          label: 'Kelola Pengguna di Firebase Console →',
+          url: 'https://console.firebase.google.com/project/gen-lang-client-0264495138/authentication/users',
+        });
         setErrorMsg(
           'Username/email atau kata sandi salah, atau akun belum ditambahkan di Firebase Console (Authentication → Users).'
         );
@@ -219,6 +236,16 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                       className="inline-block font-semibold text-[#0C3B8E] underline hover:text-[#07225A]"
                     >
                       Buka aplikasi di tab baru →
+                    </a>
+                  )}
+                  {consoleSetupUrl && (
+                    <a
+                      href={consoleSetupUrl.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block font-semibold text-[#0C3B8E] underline hover:text-[#07225A]"
+                    >
+                      {consoleSetupUrl.label}
                     </a>
                   )}
                 </div>

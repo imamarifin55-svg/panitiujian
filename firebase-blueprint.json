@@ -40,6 +40,15 @@
           "type": "object",
           "description": "Map of rombel name to homeroom teacher name and NIP."
         },
+        "memberEmails": {
+          "type": "array",
+          "description": "Bounded list of verified collaborator emails (max 30) granted access to this workspace."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Email address of the workspace owner for collaborator visibility."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

@@ -60,11 +60,23 @@ import {
   computeExamDataFingerprint,
   createEmptyExistingIdsMap,
   ExistingIdsMap,
+  SharedWorkspaceSummary,
+  subscribeToSharedWorkspaces,
   subscribeToWorkspaceRealtime,
   syncExamDataToFirestore,
+  updateWorkspaceMembers,
+  WorkspaceMeta,
 } from './services/examSync';
 
 const STORAGE_KEY = 'sipanitia_ujian_data_v1';
+
+function getWorkspacePrefKey(uid: string): string {
+  return `sipanitia_active_workspace_${uid}`;
+}
+
+function getWorkspaceCacheKey(workspaceId: string): string {
+  return `${STORAGE_KEY}_${workspaceId}`;
+}
 
 interface NavItem {
   id: NavSection;
@@ -99,9 +111,9 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'doc-piagam-juara', label: '15. Piagam Juara Kelas', icon: Award, group: 'docs' },
 ];
 
-function loadInitialData(): ExamAppData {
+function loadDataFromStorageKey(storageKey: string): ExamAppData {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return DEFAULT_EXAM_DATA;
     const parsed = JSON.parse(raw) as Partial<ExamAppData>;
     if (!parsed.school || !parsed.exam) return DEFAULT_EXAM_DATA;
@@ -122,9 +134,17 @@ function loadInitialData(): ExamAppData {
   }
 }
 
+function loadInitialData(): ExamAppData {
+  return loadDataFromStorageKey(STORAGE_KEY);
+}
+
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [sharedWorkspaces, setSharedWorkspaces] = useState<SharedWorkspaceSummary[]>([]);
+  const [workspaceMeta, setWorkspaceMeta] = useState<WorkspaceMeta | null>(null);
+  const [pendingInvitePrompt, setPendingInvitePrompt] = useState<SharedWorkspaceSummary | null>(null);
   const [data, setData] = useState<ExamAppData>(loadInitialData);
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -134,10 +154,14 @@ export default function App() {
   const dataRef = useRef<ExamAppData>(data);
   dataRef.current = data;
 
+  const activeWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
+  activeWorkspaceIdRef.current = activeWorkspaceId;
+
   const cloudReadyRef = useRef(false);
   const localDirtyRef = useRef(false);
   const localMutationSeqRef = useRef(0);
   const syncInFlightRef = useRef(false);
+  const pendingFlushRef = useRef(false);
   const prevSyncedDataRef = useRef<ExamAppData | null>(null);
   const existingIdsRef = useRef<ExistingIdsMap>(createEmptyExistingIdsMap());
   const lastCloudFingerprintRef = useRef<string>('');
@@ -172,9 +196,130 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Subscribe to Cloud Firestore real-time updates whenever a verified Google user is signed in
+  const resetSyncStateForWorkspace = useCallback(
+    (targetWorkspaceId: string, ownerUid?: string) => {
+      cloudReadyRef.current = false;
+      localDirtyRef.current = false;
+      pendingFlushRef.current = false;
+      syncInFlightRef.current = false;
+      prevSyncedDataRef.current = null;
+      existingIdsRef.current = createEmptyExistingIdsMap();
+      lastCloudFingerprintRef.current = '';
+      setWorkspaceMeta(null);
+      const wsKey = getWorkspaceCacheKey(targetWorkspaceId);
+      const hasWsCache = Boolean(localStorage.getItem(wsKey));
+      const cached = hasWsCache
+        ? loadDataFromStorageKey(wsKey)
+        : ownerUid && targetWorkspaceId === ownerUid
+        ? loadDataFromStorageKey(STORAGE_KEY)
+        : DEFAULT_EXAM_DATA;
+      setData(cached);
+    },
+    []
+  );
+
+  const switchWorkspace = useCallback(
+    (targetWorkspaceId: string) => {
+      if (!firebaseUser) return;
+      try {
+        localStorage.setItem(getWorkspacePrefKey(firebaseUser.uid), targetWorkspaceId);
+      } catch {
+        // Ignore storage quota errors
+      }
+      setPendingInvitePrompt(null);
+      resetSyncStateForWorkspace(targetWorkspaceId, firebaseUser.uid);
+      setActiveWorkspaceId(targetWorkspaceId);
+    },
+    [firebaseUser, resetSyncStateForWorkspace]
+  );
+
+  // Discover shared workspaces and resolve activeWorkspaceId on sign-in
   useEffect(() => {
     if (!firebaseUser) {
+      setActiveWorkspaceId(null);
+      setSharedWorkspaces([]);
+      setWorkspaceMeta(null);
+      setPendingInvitePrompt(null);
+      return;
+    }
+
+    const uid = firebaseUser.uid;
+    const verifiedEmail =
+      firebaseUser.email && firebaseUser.emailVerified
+        ? firebaseUser.email.trim().toLowerCase()
+        : '';
+
+    if (!verifiedEmail) {
+      setSharedWorkspaces([]);
+      setActiveWorkspaceId(uid);
+      return;
+    }
+
+    const unsub = subscribeToSharedWorkspaces(
+      verifiedEmail,
+      uid,
+      (list) => {
+        setSharedWorkspaces(list);
+        const currentActive = activeWorkspaceIdRef.current;
+        let savedPref: string | null = null;
+        try {
+          savedPref = localStorage.getItem(getWorkspacePrefKey(uid));
+        } catch {
+          savedPref = null;
+        }
+
+        if (!currentActive) {
+          let initialTarget = uid;
+          if (savedPref === uid) {
+            initialTarget = uid;
+          } else if (savedPref && list.some((w) => w.workspaceId === savedPref)) {
+            initialTarget = savedPref;
+          } else if (list.length > 0) {
+            initialTarget = list[0].workspaceId;
+          }
+          resetSyncStateForWorkspace(initialTarget, uid);
+          setActiveWorkspaceId(initialTarget);
+          return;
+        }
+
+        if (currentActive !== uid && !list.some((w) => w.workspaceId === currentActive)) {
+          try {
+            localStorage.removeItem(getWorkspacePrefKey(uid));
+          } catch {
+            // Ignore
+          }
+          resetSyncStateForWorkspace(uid, uid);
+          setActiveWorkspaceId(uid);
+          setSavedNotice('Akses ruang kerja bersama berakhir; beralih ke ruang kerja pribadi.');
+          window.setTimeout(() => setSavedNotice(null), 4000);
+          return;
+        }
+
+        if (currentActive === uid && list.length > 0 && savedPref !== uid) {
+          const invite = list[0];
+          if (!localDirtyRef.current) {
+            resetSyncStateForWorkspace(invite.workspaceId, uid);
+            setActiveWorkspaceId(invite.workspaceId);
+            setSavedNotice(`Terhubung ke Ruang Kerja Bersama: ${invite.schoolName}`);
+            window.setTimeout(() => setSavedNotice(null), 4000);
+          } else {
+            setPendingInvitePrompt(invite);
+          }
+        }
+      },
+      () => {
+        if (!activeWorkspaceIdRef.current) {
+          setActiveWorkspaceId(uid);
+        }
+      }
+    );
+
+    return () => unsub();
+  }, [firebaseUser, resetSyncStateForWorkspace]);
+
+  // Subscribe to Cloud Firestore real-time updates for the active workspace (own or shared)
+  useEffect(() => {
+    if (!firebaseUser || !activeWorkspaceId) {
       cloudReadyRef.current = false;
       prevSyncedDataRef.current = null;
       existingIdsRef.current = createEmptyExistingIdsMap();
@@ -182,24 +327,39 @@ export default function App() {
       return;
     }
 
-    const uid = firebaseUser.uid;
+    const targetWorkspaceId = activeWorkspaceId;
+    const isOwner = targetWorkspaceId === firebaseUser.uid;
     cloudReadyRef.current = false;
 
-    const unsub = subscribeToWorkspaceRealtime(uid, {
+    const unsub = subscribeToWorkspaceRealtime(targetWorkspaceId, {
+      allowSeed: isOwner,
+      ownerEmail: firebaseUser.email ?? '',
       getSeedData: () => dataRef.current,
-      onRemoteData: ({ data: remoteData, existingIds, fingerprint }) => {
+      onRemoteData: ({ data: remoteData, existingIds, fingerprint, meta }) => {
         existingIdsRef.current = existingIds;
         cloudReadyRef.current = true;
+        setWorkspaceMeta(meta);
 
-        const currentLocalFingerprint = computeExamDataFingerprint(uid, dataRef.current);
-        if (fingerprint === currentLocalFingerprint || fingerprint === lastCloudFingerprintRef.current) {
+        const currentLocalFingerprint = computeExamDataFingerprint(
+          targetWorkspaceId,
+          dataRef.current
+        );
+        if (
+          fingerprint === currentLocalFingerprint ||
+          fingerprint === lastCloudFingerprintRef.current
+        ) {
           prevSyncedDataRef.current = remoteData;
           lastCloudFingerprintRef.current = fingerprint;
           return;
         }
 
-        // If user just made a local edit waiting for debounce flush, don't clobber it
+        // If user made a local edit before cloudReady became true, flush it now instead of dropping or clobbering it
         if (localDirtyRef.current) {
+          window.setTimeout(() => {
+            if (cloudReadyRef.current && localDirtyRef.current) {
+              void flushSyncToCloudRef.current(dataRef.current);
+            }
+          }, 50);
           return;
         }
 
@@ -211,6 +371,18 @@ export default function App() {
         // Sync state handled silently without cluttering UI
       },
       onError: (err) => {
+        if (!isOwner) {
+          try {
+            localStorage.removeItem(getWorkspacePrefKey(firebaseUser.uid));
+          } catch {
+            // Ignore
+          }
+          resetSyncStateForWorkspace(firebaseUser.uid, firebaseUser.uid);
+          setActiveWorkspaceId(firebaseUser.uid);
+          setSavedNotice('Akses ruang kerja bersama tidak tersedia; beralih ke ruang kerja pribadi.');
+          window.setTimeout(() => setSavedNotice(null), 4000);
+          return;
+        }
         setSyncError(err);
       },
     });
@@ -219,28 +391,38 @@ export default function App() {
       cloudReadyRef.current = false;
       unsub();
     };
-  }, [firebaseUser]);
+  }, [firebaseUser, activeWorkspaceId, resetSyncStateForWorkspace]);
 
   // Persist to localStorage on every data change
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      const serialized = JSON.stringify(data);
+      if (activeWorkspaceId) {
+        localStorage.setItem(getWorkspaceCacheKey(activeWorkspaceId), serialized);
+      }
+      if (!activeWorkspaceId || activeWorkspaceId === firebaseUser?.uid) {
+        localStorage.setItem(STORAGE_KEY, serialized);
+      }
     } catch {
       // Ignore quota errors
     }
-  }, [data]);
+  }, [data, activeWorkspaceId, firebaseUser]);
 
   const flushSyncToCloud = useCallback(
     async (targetData: ExamAppData): Promise<boolean> => {
-      if (!firebaseUser || !cloudReadyRef.current) return false;
-      if (syncInFlightRef.current) return false;
+      if (!firebaseUser || !activeWorkspaceId || !cloudReadyRef.current) return false;
+      if (syncInFlightRef.current) {
+        pendingFlushRef.current = true;
+        return false;
+      }
 
       const mutationSeqAtStart = localMutationSeqRef.current;
       syncInFlightRef.current = true;
+      pendingFlushRef.current = false;
       let succeeded = false;
       try {
         const result = await syncExamDataToFirestore(
-          firebaseUser.uid,
+          activeWorkspaceId,
           targetData,
           prevSyncedDataRef.current,
           existingIdsRef.current
@@ -259,24 +441,33 @@ export default function App() {
         return false;
       } finally {
         syncInFlightRef.current = false;
-        if (succeeded && localDirtyRef.current && cloudReadyRef.current) {
+        if (
+          succeeded &&
+          (localDirtyRef.current || pendingFlushRef.current) &&
+          cloudReadyRef.current
+        ) {
+          pendingFlushRef.current = false;
           window.setTimeout(() => {
             void flushSyncToCloud(dataRef.current);
           }, 150);
         }
       }
     },
-    [firebaseUser]
+    [firebaseUser, activeWorkspaceId]
   );
+
+  const flushSyncToCloudRef = useRef(flushSyncToCloud);
+  flushSyncToCloudRef.current = flushSyncToCloud;
 
   // Debounced auto-sync to Cloud Firestore when local changes occur
   useEffect(() => {
-    if (!firebaseUser || !localDirtyRef.current || !cloudReadyRef.current) return;
+    if (!firebaseUser || !activeWorkspaceId || !localDirtyRef.current || !cloudReadyRef.current)
+      return;
     const timer = window.setTimeout(() => {
       void flushSyncToCloud(dataRef.current);
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [data, firebaseUser, flushSyncToCloud]);
+  }, [data, firebaseUser, activeWorkspaceId, flushSyncToCloud]);
 
   const handleLoginSuccess = () => {
     setIsAuthenticated(true);
@@ -298,9 +489,34 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleUpdateMemberEmails = async (nextEmails: string[]) => {
+    if (!firebaseUser || !activeWorkspaceId) return;
+    const updated = await updateWorkspaceMembers(
+      activeWorkspaceId,
+      nextEmails,
+      firebaseUser.email ?? undefined
+    );
+    setWorkspaceMeta((prev) =>
+      prev
+        ? { ...prev, memberEmails: updated }
+        : {
+            workspaceId: activeWorkspaceId,
+            ownerId: firebaseUser.uid,
+            ownerEmail: firebaseUser.email ?? '',
+            memberEmails: updated,
+          }
+    );
+  };
+
   const handleManualSave = async () => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      const serialized = JSON.stringify(data);
+      if (activeWorkspaceId) {
+        localStorage.setItem(getWorkspaceCacheKey(activeWorkspaceId), serialized);
+      }
+      if (!activeWorkspaceId || activeWorkspaceId === firebaseUser?.uid) {
+        localStorage.setItem(STORAGE_KEY, serialized);
+      }
       const now = new Date();
       const timeStr = now.toLocaleTimeString('id-ID', {
         hour: '2-digit',
@@ -308,7 +524,7 @@ export default function App() {
         second: '2-digit',
       });
 
-      if (firebaseUser && cloudReadyRef.current) {
+      if (firebaseUser && activeWorkspaceId && cloudReadyRef.current) {
         const synced = await flushSyncToCloud(data);
         setSavedNotice(synced ? `Tersimpan ke Cloud (${timeStr})` : `Tersimpan (${timeStr})`);
       } else {
@@ -357,6 +573,10 @@ export default function App() {
     </div>
   );
 
+  const isSharedMemberView =
+    Boolean(firebaseUser && activeWorkspaceId && activeWorkspaceId !== firebaseUser.uid);
+  const memberCount = workspaceMeta?.memberEmails.length ?? 0;
+
   const renderSidebarFooter = () => (
     <div className="p-4 bg-[#05173E]/85 border-t border-white/15 text-xs text-sky-200/85 space-y-2.5">
       <div>
@@ -368,6 +588,19 @@ export default function App() {
           <p className="truncate mt-1 text-[11px] text-amber-200/90" title={firebaseUser.email}>
             {firebaseUser.email}
           </p>
+        )}
+        {firebaseUser && (
+          <button
+            type="button"
+            onClick={() => handleNavigate('setup')}
+            className="mt-1.5 text-[11px] font-medium text-sky-200 hover:text-white underline underline-offset-2 text-left cursor-pointer"
+          >
+            {isSharedMemberView
+              ? 'Ruang Kerja Bersama · Kelola'
+              : memberCount > 0
+              ? `Sinkron Tim (${memberCount} email) · Kelola`
+              : 'Atur Akses Tim Panitia →'}
+          </button>
         )}
       </div>
       <button
@@ -528,6 +761,35 @@ export default function App() {
 
         {/* Viewport */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-7xl w-full mx-auto print-only-container">
+          {pendingInvitePrompt && (
+            <div className="no-print mb-5 p-4 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+              <div className="text-xs text-amber-950 space-y-0.5">
+                <p className="font-semibold">
+                  Undangan Ruang Kerja Bersama: {pendingInvitePrompt.schoolName}
+                </p>
+                <p>
+                  Email Anda baru saja ditambahkan sebagai panitia. Klik untuk beralih ke data sekolah bersama tersebut.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPendingInvitePrompt(null)}
+                  className="px-3 py-1.5 text-xs font-medium text-amber-900 bg-white border border-amber-300 rounded-lg hover:bg-amber-100/60 cursor-pointer"
+                >
+                  Nanti Saja
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchWorkspace(pendingInvitePrompt.workspaceId)}
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#07225A] hover:bg-[#0C3B8E] rounded-lg cursor-pointer"
+                >
+                  Beralih Sekarang
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeSection === 'overview' && (
             <OverviewPage data={data} onNavigate={handleNavigate} />
           )}
@@ -539,6 +801,21 @@ export default function App() {
               onResetSample={() => updateExamData(DEFAULT_EXAM_DATA)}
               onClearAll={() => updateExamData(createEmptyExamData())}
               onImportJson={(imported) => updateExamData(imported)}
+              workspaceCollab={
+                firebaseUser && activeWorkspaceId
+                  ? {
+                      currentUserEmail: firebaseUser.email ?? '',
+                      currentUserUid: firebaseUser.uid,
+                      activeWorkspaceId,
+                      ownerId: workspaceMeta?.ownerId ?? activeWorkspaceId,
+                      ownerEmail: workspaceMeta?.ownerEmail ?? '',
+                      memberEmails: workspaceMeta?.memberEmails ?? [],
+                      sharedWorkspaces,
+                      onUpdateMemberEmails: handleUpdateMemberEmails,
+                      onSelectWorkspace: switchWorkspace,
+                    }
+                  : undefined
+              }
             />
           )}
           {activeSection === 'committee' && (

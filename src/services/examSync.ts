@@ -6,6 +6,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   writeBatch,
   type DocumentData,
@@ -38,7 +39,23 @@ export type SubcollectionName =
 
 export type ExistingIdsMap = Record<SubcollectionName, Set<string>>;
 
-const MAX_BATCH_OPS = 18;
+export interface SharedWorkspaceSummary {
+  workspaceId: string;
+  ownerId: string;
+  ownerEmail: string;
+  schoolName: string;
+  examShortTitle: string;
+  memberEmails: string[];
+}
+
+export interface WorkspaceMeta {
+  workspaceId: string;
+  ownerId: string;
+  ownerEmail: string;
+  memberEmails: string[];
+}
+
+const MAX_BATCH_OPS = 15;
 
 const EXAM_TYPE_PRESETS: ReadonlySet<ExamTypePreset> = new Set([
   'STS',
@@ -131,6 +148,23 @@ function sanitizeHomeroomMap(
       nip: clampStr(obj.nip, 60, ''),
     };
     count += 1;
+  }
+  return result;
+}
+
+export function sanitizeMemberEmails(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of val) {
+    if (result.length >= 30) break;
+    if (typeof item !== 'string') continue;
+    const email = item.trim().toLowerCase();
+    if (!email || email.length > 200) continue;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) continue;
+    if (seen.has(email)) continue;
+    seen.add(email);
+    result.push(email);
   }
   return result;
 }
@@ -506,7 +540,8 @@ export async function seedMissingSubcollectionsToFirestore(
 
 export async function seedWorkspaceToFirestore(
   uid: string,
-  initialData: ExamAppData
+  initialData: ExamAppData,
+  ownerEmail?: string
 ): Promise<ExistingIdsMap> {
   const norm = normalizeExamDataForCloud(initialData);
   const workspaceRef = doc(db, 'workspaces', uid);
@@ -521,10 +556,12 @@ export async function seedWorkspaceToFirestore(
     // Proceed to create if server check was inconclusive
   }
 
-  // Step 1: Create root workspace document FIRST so subcollection security rule `isWorkspaceOwner(uid)` passes.
+  // Step 1: Create root workspace document FIRST so subcollection security rule `isWorkspaceAuthorized(uid)` passes.
   try {
     await setDoc(workspaceRef, {
       ...buildWorkspacePayload(uid, norm),
+      memberEmails: [],
+      ownerEmail: clampStr(ownerEmail ?? '', 200, ''),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -536,6 +573,73 @@ export async function seedWorkspaceToFirestore(
   const { actions, seededIds } = collectSeedSubcollectionActions(uid, norm);
   await commitBatchActions(actions, `workspaces/${uid}/seed`);
   return seededIds;
+}
+
+export async function updateWorkspaceMembers(
+  workspaceId: string,
+  memberEmails: string[],
+  ownerEmail?: string
+): Promise<string[]> {
+  const cleanEmails = sanitizeMemberEmails(memberEmails);
+  const wsRef = doc(db, 'workspaces', workspaceId);
+  const payload: Record<string, unknown> = {
+    memberEmails: cleanEmails,
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof ownerEmail === 'string' && ownerEmail.trim()) {
+    payload.ownerEmail = clampStr(ownerEmail.trim().toLowerCase(), 200, '');
+  }
+  try {
+    await updateDoc(wsRef, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}`);
+  }
+  return cleanEmails;
+}
+
+export function subscribeToSharedWorkspaces(
+  userEmail: string,
+  currentUid: string,
+  onUpdate: (workspaces: SharedWorkspaceSummary[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const normalized = userEmail.trim().toLowerCase();
+  if (!normalized) {
+    onUpdate([]);
+    return () => {};
+  }
+
+  const q = query(
+    collection(db, 'workspaces'),
+    where('memberEmails', 'array-contains', normalized)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: SharedWorkspaceSummary[] = [];
+      snap.docs.forEach((docSnap) => {
+        if (docSnap.id === currentUid) return;
+        const d = docSnap.data();
+        const school = (d.school ?? {}) as Partial<SchoolConfig>;
+        const exam = (d.exam ?? {}) as Partial<ExamConfig>;
+        items.push({
+          workspaceId: docSnap.id,
+          ownerId: String(d.ownerId ?? docSnap.id),
+          ownerEmail: String(d.ownerEmail ?? ''),
+          schoolName: String(school.schoolName ?? 'Ruang Kerja Sekolah'),
+          examShortTitle: String(exam.shortTitle ?? 'Ujian'),
+          memberEmails: sanitizeMemberEmails(d.memberEmails),
+        });
+      });
+      onUpdate(items);
+    },
+    (err) => {
+      if (onError) {
+        onError(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+  );
 }
 
 function diffSubcollection<T extends { id: string }, P extends { id: string; ownerId: string }>(
@@ -770,20 +874,24 @@ function mapCertificateDoc(d: DocumentData): ChampionCertificate {
 }
 
 export interface WorkspaceRealtimeCallbacks {
+  allowSeed?: boolean;
+  ownerEmail?: string;
   getSeedData: () => ExamAppData;
   onRemoteData: (payload: {
     data: ExamAppData;
     existingIds: ExistingIdsMap;
     fingerprint: string;
+    meta: WorkspaceMeta;
   }) => void;
   onSyncState: (state: 'connecting' | 'synced' | 'syncing' | 'error') => void;
   onError: (err: Error) => void;
 }
 
 export function subscribeToWorkspaceRealtime(
-  uid: string,
+  workspaceId: string,
   callbacks: WorkspaceRealtimeCallbacks
 ): Unsubscribe {
+  const allowSeed = callbacks.allowSeed !== false;
   let cancelled = false;
   let isSeeding = false;
   let seedAttempted = false;
@@ -816,13 +924,13 @@ export function subscribeToWorkspaceRealtime(
     if (!allSubsReady) return;
 
     const allSubcollectionsEmpty = Object.values(subDocs).every((docs) => docs.length === 0);
-    if (allSubcollectionsEmpty && !subcollectionHealAttempted) {
+    if (allowSeed && allSubcollectionsEmpty && !subcollectionHealAttempted) {
       const seedData = callbacks.getSeedData();
       if (hasAnySubcollectionItems(seedData)) {
         subcollectionHealAttempted = true;
         isSeeding = true;
         callbacks.onSyncState('syncing');
-        void seedMissingSubcollectionsToFirestore(uid, seedData)
+        void seedMissingSubcollectionsToFirestore(workspaceId, seedData)
           .catch((err) => {
             if (!cancelled) {
               callbacks.onSyncState('error');
@@ -895,7 +1003,13 @@ export function subscribeToWorkspaceRealtime(
     callbacks.onRemoteData({
       data: assembled,
       existingIds,
-      fingerprint: computeExamDataFingerprint(uid, assembled),
+      fingerprint: computeExamDataFingerprint(workspaceId, assembled),
+      meta: {
+        workspaceId,
+        ownerId: String(workspaceDocData.ownerId ?? workspaceId),
+        ownerEmail: String(workspaceDocData.ownerEmail ?? ''),
+        memberEmails: sanitizeMemberEmails(workspaceDocData.memberEmails),
+      },
     });
   };
 
@@ -914,22 +1028,31 @@ export function subscribeToWorkspaceRealtime(
   const unsubs: Unsubscribe[] = [];
 
   // 1. Root workspace listener
-  const wsPath = `workspaces/${uid}`;
+  const wsPath = `workspaces/${workspaceId}`;
   unsubs.push(
     onSnapshot(
-      doc(db, 'workspaces', uid),
+      doc(db, 'workspaces', workspaceId),
       async (snap) => {
         if (cancelled) return;
         if (!snap.exists()) {
           if (snap.metadata.fromCache) return;
           workspaceDocData = null;
           workspaceReady = false;
+          if (!allowSeed) {
+            callbacks.onSyncState('error');
+            callbacks.onError(new Error('WORKSPACE_NOT_FOUND'));
+            return;
+          }
           if (!seedAttempted) {
             seedAttempted = true;
             isSeeding = true;
             callbacks.onSyncState('syncing');
             try {
-              await seedWorkspaceToFirestore(uid, callbacks.getSeedData());
+              await seedWorkspaceToFirestore(
+                workspaceId,
+                callbacks.getSeedData(),
+                callbacks.ownerEmail
+              );
             } catch (err) {
               if (!cancelled) {
                 callbacks.onSyncState('error');
@@ -950,7 +1073,7 @@ export function subscribeToWorkspaceRealtime(
     )
   );
 
-  // 2. Subcollection listeners (all query with where('ownerId', '==', uid) to satisfy allow list rules)
+  // 2. Subcollection listeners (all query with where('ownerId', '==', workspaceId) to satisfy allow list rules)
   const subNames: SubcollectionName[] = [
     'committee',
     'supervisors',
@@ -961,8 +1084,11 @@ export function subscribeToWorkspaceRealtime(
   ];
 
   subNames.forEach((subName) => {
-    const subPath = `workspaces/${uid}/${subName}`;
-    const q = query(collection(db, 'workspaces', uid, subName), where('ownerId', '==', uid));
+    const subPath = `workspaces/${workspaceId}/${subName}`;
+    const q = query(
+      collection(db, 'workspaces', workspaceId, subName),
+      where('ownerId', '==', workspaceId)
+    );
     unsubs.push(
       onSnapshot(
         q,
