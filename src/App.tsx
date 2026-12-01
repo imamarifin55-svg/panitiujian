@@ -31,7 +31,7 @@ import {
 import { ExamAppData, NavSection } from './types/exam';
 import { createEmptyExamData, DEFAULT_EXAM_DATA, DEFAULT_ROMBELS } from './data/defaultData';
 import { OverviewPage } from './components/OverviewPage';
-import { SetupSchoolPage } from './components/SetupSchoolPage';
+import { SetupSchoolPage, type WorkspaceCollaborationProps } from './components/SetupSchoolPage';
 import { CommitteePage } from './components/CommitteePage';
 import { SupervisorsPage } from './components/SupervisorsPage';
 import { RoomsStudentsPage } from './components/RoomsStudentsPage';
@@ -57,18 +57,26 @@ import {
   type User,
 } from './firebase';
 import {
+  addWorkspaceMemberEmail,
   computeExamDataFingerprint,
   createEmptyExistingIdsMap,
+  ensureWorkspaceJoinCode,
   ExistingIdsMap,
+  joinWorkspaceByCode,
+  leaveSharedWorkspace,
+  regenerateWorkspaceJoinCode,
+  removeWorkspaceMemberEmail,
   SharedWorkspaceSummary,
   subscribeToSharedWorkspaces,
+  subscribeToWorkspaceMembers,
   subscribeToWorkspaceRealtime,
   syncExamDataToFirestore,
-  updateWorkspaceMembers,
+  syncLegacyMemberEmails,
   WorkspaceMeta,
 } from './services/examSync';
 
 const STORAGE_KEY = 'sipanitia_ujian_data_v1';
+const PENDING_JOIN_CODE_KEY = 'sipanitia_pending_join_code';
 
 function getWorkspacePrefKey(uid: string): string {
   return `sipanitia_active_workspace_${uid}`;
@@ -144,6 +152,8 @@ export default function App() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [sharedWorkspaces, setSharedWorkspaces] = useState<SharedWorkspaceSummary[]>([]);
   const [workspaceMeta, setWorkspaceMeta] = useState<WorkspaceMeta | null>(null);
+  const [liveMemberEmails, setLiveMemberEmails] = useState<string[]>([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
   const [pendingInvitePrompt, setPendingInvitePrompt] = useState<SharedWorkspaceSummary | null>(null);
   const [data, setData] = useState<ExamAppData>(loadInitialData);
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
@@ -165,6 +175,9 @@ export default function App() {
   const prevSyncedDataRef = useRef<ExamAppData | null>(null);
   const existingIdsRef = useRef<ExistingIdsMap>(createEmptyExistingIdsMap());
   const lastCloudFingerprintRef = useRef<string>('');
+  const ensuredJoinCodeForRef = useRef<string | null>(null);
+  const migratedLegacyForRef = useRef<string | null>(null);
+  const joinProcessingRef = useRef(false);
 
   if (syncError) {
     throw syncError;
@@ -175,6 +188,26 @@ export default function App() {
     localDirtyRef.current = true;
     localMutationSeqRef.current += 1;
     setData(updater);
+  }, []);
+
+  // Capture invite link code (?gabung=SMP-... or ?join=SMP-...) before OAuth redirect/popup
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      const rawCode = url.searchParams.get('gabung') ?? url.searchParams.get('join');
+      if (rawCode) {
+        const cleanCode = rawCode.trim().toUpperCase();
+        if (/^[A-Z0-9_-]{8,32}$/.test(cleanCode)) {
+          sessionStorage.setItem(PENDING_JOIN_CODE_KEY, cleanCode);
+        }
+        url.searchParams.delete('gabung');
+        url.searchParams.delete('join');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      }
+    } catch {
+      // Ignore URL/sessionStorage errors
+    }
   }, []);
 
   // Observe Firebase Auth state
@@ -316,6 +349,118 @@ export default function App() {
 
     return () => unsub();
   }, [firebaseUser, resetSyncStateForWorkspace]);
+
+  // Auto-join shared workspace if user opened an invite link (?gabung=CODE)
+  useEffect(() => {
+    if (!firebaseUser || !firebaseUser.email || !firebaseUser.emailVerified) return;
+    if (joinProcessingRef.current) return;
+
+    let pendingCode: string | null = null;
+    try {
+      pendingCode = sessionStorage.getItem(PENDING_JOIN_CODE_KEY);
+      if (pendingCode) {
+        sessionStorage.removeItem(PENDING_JOIN_CODE_KEY);
+      }
+    } catch {
+      pendingCode = null;
+    }
+
+    if (!pendingCode) return;
+
+    joinProcessingRef.current = true;
+    const userEmail = firebaseUser.email;
+    const userUid = firebaseUser.uid;
+    void joinWorkspaceByCode(pendingCode, userEmail, userUid)
+      .then((summary) => {
+        if (summary.workspaceId === userUid) {
+          setSavedNotice('Anda adalah pemilik ruang kerja dari kode undangan tersebut.');
+          window.setTimeout(() => setSavedNotice(null), 4000);
+          return;
+        }
+        setSharedWorkspaces((prev) =>
+          prev.some((w) => w.workspaceId === summary.workspaceId) ? prev : [summary, ...prev]
+        );
+        switchWorkspace(summary.workspaceId);
+        setSavedNotice(`Berhasil terhubung ke Ruang Kerja: ${summary.schoolName}`);
+        window.setTimeout(() => setSavedNotice(null), 4500);
+      })
+      .catch((err) => {
+        setSavedNotice(
+          err instanceof Error ? err.message : 'Kode undangan tidak ditemukan atau tidak valid.'
+        );
+        window.setTimeout(() => setSavedNotice(null), 4500);
+      })
+      .finally(() => {
+        joinProcessingRef.current = false;
+      });
+  }, [firebaseUser, switchWorkspace]);
+
+  // Live subscription to members subcollection when viewing own workspace
+  useEffect(() => {
+    if (!firebaseUser || !activeWorkspaceId || activeWorkspaceId !== firebaseUser.uid) {
+      setLiveMemberEmails([]);
+      setMembersLoaded(false);
+      return;
+    }
+
+    const unsub = subscribeToWorkspaceMembers(activeWorkspaceId, (emails) => {
+      setLiveMemberEmails(emails);
+      setMembersLoaded(true);
+    });
+    return () => {
+      setLiveMemberEmails([]);
+      setMembersLoaded(false);
+      unsub();
+    };
+  }, [firebaseUser, activeWorkspaceId]);
+
+  // Ensure shareable joinCode exists and migrate legacy memberEmails once per workspace session
+  useEffect(() => {
+    if (
+      !firebaseUser ||
+      !activeWorkspaceId ||
+      activeWorkspaceId !== firebaseUser.uid ||
+      !workspaceMeta ||
+      workspaceMeta.workspaceId !== activeWorkspaceId
+    ) {
+      return;
+    }
+
+    const ownerEmail = firebaseUser.email ?? workspaceMeta.ownerEmail;
+    const schoolName = dataRef.current.school.schoolName;
+
+    if (ensuredJoinCodeForRef.current !== activeWorkspaceId) {
+      ensuredJoinCodeForRef.current = activeWorkspaceId;
+      void ensureWorkspaceJoinCode(
+        activeWorkspaceId,
+        workspaceMeta.joinCode,
+        ownerEmail,
+        schoolName
+      )
+        .then((code) => {
+          setWorkspaceMeta((prev) =>
+            prev && prev.workspaceId === activeWorkspaceId ? { ...prev, joinCode: code } : prev
+          );
+        })
+        .catch(() => {
+          ensuredJoinCodeForRef.current = null;
+        });
+    }
+
+    if (
+      workspaceMeta.memberEmails.length > 0 &&
+      migratedLegacyForRef.current !== activeWorkspaceId
+    ) {
+      migratedLegacyForRef.current = activeWorkspaceId;
+      void syncLegacyMemberEmails(
+        activeWorkspaceId,
+        workspaceMeta.memberEmails,
+        firebaseUser.uid,
+        ownerEmail,
+        schoolName
+      );
+    }
+  }, [firebaseUser, activeWorkspaceId, workspaceMeta]);
 
   // Subscribe to Cloud Firestore real-time updates for the active workspace (own or shared)
   useEffect(() => {
@@ -489,13 +634,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleUpdateMemberEmails = async (nextEmails: string[]) => {
+  const effectiveMemberEmails = membersLoaded
+    ? liveMemberEmails
+    : workspaceMeta?.memberEmails ?? [];
+
+  const handleAddMemberEmail = async (email: string) => {
     if (!firebaseUser || !activeWorkspaceId) return;
-    const updated = await updateWorkspaceMembers(
+    const updated = await addWorkspaceMemberEmail(
       activeWorkspaceId,
-      nextEmails,
-      firebaseUser.email ?? undefined
+      email,
+      effectiveMemberEmails,
+      firebaseUser.uid,
+      firebaseUser.email ?? '',
+      dataRef.current.school.schoolName
     );
+    setLiveMemberEmails(updated);
+    setMembersLoaded(true);
     setWorkspaceMeta((prev) =>
       prev
         ? { ...prev, memberEmails: updated }
@@ -503,9 +657,69 @@ export default function App() {
             workspaceId: activeWorkspaceId,
             ownerId: firebaseUser.uid,
             ownerEmail: firebaseUser.email ?? '',
+            joinCode: '',
             memberEmails: updated,
           }
     );
+  };
+
+  const handleRemoveMemberEmail = async (email: string) => {
+    if (!firebaseUser || !activeWorkspaceId) return;
+    const updated = await removeWorkspaceMemberEmail(
+      activeWorkspaceId,
+      email,
+      effectiveMemberEmails
+    );
+    setLiveMemberEmails(updated);
+    setMembersLoaded(true);
+    setWorkspaceMeta((prev) => (prev ? { ...prev, memberEmails: updated } : prev));
+  };
+
+  const handleJoinByCode = async (code: string) => {
+    if (!firebaseUser || !firebaseUser.email || !firebaseUser.emailVerified) {
+      throw new Error('Gunakan akun Google terverifikasi untuk bergabung ke sekolah lain.');
+    }
+    const summary = await joinWorkspaceByCode(code, firebaseUser.email, firebaseUser.uid);
+    if (summary.workspaceId === firebaseUser.uid) {
+      setSavedNotice('Kode tersebut adalah milik ruang kerja Anda sendiri.');
+      window.setTimeout(() => setSavedNotice(null), 3500);
+      return;
+    }
+    setSharedWorkspaces((prev) =>
+      prev.some((w) => w.workspaceId === summary.workspaceId) ? prev : [summary, ...prev]
+    );
+    switchWorkspace(summary.workspaceId);
+    setSavedNotice(`Terhubung ke Ruang Kerja: ${summary.schoolName}`);
+    window.setTimeout(() => setSavedNotice(null), 4000);
+  };
+
+  const handleRegenerateJoinCode = async () => {
+    if (!firebaseUser || !activeWorkspaceId || activeWorkspaceId !== firebaseUser.uid) return;
+    const nextCode = await regenerateWorkspaceJoinCode(
+      activeWorkspaceId,
+      workspaceMeta?.joinCode ?? '',
+      firebaseUser.email ?? '',
+      dataRef.current.school.schoolName
+    );
+    setWorkspaceMeta((prev) => (prev ? { ...prev, joinCode: nextCode } : prev));
+    setSavedNotice(`Kode undangan baru dibuat: ${nextCode}`);
+    window.setTimeout(() => setSavedNotice(null), 3500);
+  };
+
+  const handleLeaveSharedWorkspace = async () => {
+    if (!firebaseUser || !activeWorkspaceId || activeWorkspaceId === firebaseUser.uid) return;
+    if (!firebaseUser.email) return;
+    const leftId = activeWorkspaceId;
+    await leaveSharedWorkspace(leftId, firebaseUser.email);
+    setSharedWorkspaces((prev) => prev.filter((w) => w.workspaceId !== leftId));
+    try {
+      localStorage.removeItem(getWorkspacePrefKey(firebaseUser.uid));
+    } catch {
+      // Ignore
+    }
+    switchWorkspace(firebaseUser.uid);
+    setSavedNotice('Berhasil keluar dari ruang kerja bersama.');
+    window.setTimeout(() => setSavedNotice(null), 3500);
   };
 
   const handleManualSave = async () => {
@@ -575,7 +789,27 @@ export default function App() {
 
   const isSharedMemberView =
     Boolean(firebaseUser && activeWorkspaceId && activeWorkspaceId !== firebaseUser.uid);
-  const memberCount = workspaceMeta?.memberEmails.length ?? 0;
+  const memberCount = effectiveMemberEmails.length;
+
+  const workspaceCollabProps: WorkspaceCollaborationProps | undefined =
+    firebaseUser && activeWorkspaceId
+      ? {
+          currentUserEmail: firebaseUser.email ?? '',
+          currentUserUid: firebaseUser.uid,
+          activeWorkspaceId,
+          ownerId: workspaceMeta?.ownerId ?? activeWorkspaceId,
+          ownerEmail: workspaceMeta?.ownerEmail ?? '',
+          joinCode: workspaceMeta?.joinCode ?? '',
+          memberEmails: effectiveMemberEmails,
+          sharedWorkspaces,
+          onAddMemberEmail: handleAddMemberEmail,
+          onRemoveMemberEmail: handleRemoveMemberEmail,
+          onJoinByCode: handleJoinByCode,
+          onRegenerateJoinCode: handleRegenerateJoinCode,
+          onLeaveSharedWorkspace: handleLeaveSharedWorkspace,
+          onSelectWorkspace: switchWorkspace,
+        }
+      : undefined;
 
   const renderSidebarFooter = () => (
     <div className="p-4 bg-[#05173E]/85 border-t border-white/15 text-xs text-sky-200/85 space-y-2.5">
@@ -599,7 +833,7 @@ export default function App() {
               ? 'Ruang Kerja Bersama · Kelola'
               : memberCount > 0
               ? `Sinkron Tim (${memberCount} email) · Kelola`
-              : 'Atur Akses Tim Panitia →'}
+              : 'Hubungkan Perangkat / Tim →'}
           </button>
         )}
       </div>
@@ -705,6 +939,27 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
+              {firebaseUser && (
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('setup')}
+                  className={`hidden md:inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                    isSharedMemberView
+                      ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                      : 'bg-blue-50/70 text-[#0A2E73] border-blue-200 hover:bg-blue-100/70'
+                  }`}
+                  title="Kelola kode undangan, email tim panitia, dan sinkronisasi multi-perangkat"
+                >
+                  <UsersRound className="w-3.5 h-3.5 text-[#0C3B8E]" />
+                  <span>
+                    {isSharedMemberView
+                      ? 'Ruang Bersama'
+                      : memberCount > 0
+                      ? `Sinkron (${memberCount})`
+                      : 'Hubungkan Perangkat'}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void handleManualSave()}
@@ -791,7 +1046,11 @@ export default function App() {
           )}
 
           {activeSection === 'overview' && (
-            <OverviewPage data={data} onNavigate={handleNavigate} />
+            <OverviewPage
+              data={data}
+              onNavigate={handleNavigate}
+              workspaceCollab={workspaceCollabProps}
+            />
           )}
           {activeSection === 'setup' && (
             <SetupSchoolPage
@@ -801,21 +1060,7 @@ export default function App() {
               onResetSample={() => updateExamData(DEFAULT_EXAM_DATA)}
               onClearAll={() => updateExamData(createEmptyExamData())}
               onImportJson={(imported) => updateExamData(imported)}
-              workspaceCollab={
-                firebaseUser && activeWorkspaceId
-                  ? {
-                      currentUserEmail: firebaseUser.email ?? '',
-                      currentUserUid: firebaseUser.uid,
-                      activeWorkspaceId,
-                      ownerId: workspaceMeta?.ownerId ?? activeWorkspaceId,
-                      ownerEmail: workspaceMeta?.ownerEmail ?? '',
-                      memberEmails: workspaceMeta?.memberEmails ?? [],
-                      sharedWorkspaces,
-                      onUpdateMemberEmails: handleUpdateMemberEmails,
-                      onSelectWorkspace: switchWorkspace,
-                    }
-                  : undefined
-              }
+              workspaceCollab={workspaceCollabProps}
             />
           )}
           {activeSection === 'committee' && (

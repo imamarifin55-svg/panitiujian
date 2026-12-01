@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocFromServer,
   onSnapshot,
   query,
@@ -52,6 +53,7 @@ export interface WorkspaceMeta {
   workspaceId: string;
   ownerId: string;
   ownerEmail: string;
+  joinCode: string;
   memberEmails: string[];
 }
 
@@ -575,26 +577,348 @@ export async function seedWorkspaceToFirestore(
   return seededIds;
 }
 
-export async function updateWorkspaceMembers(
+function generateRandomJoinCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  return `SMP-${suffix}`;
+}
+
+export async function ensureWorkspaceJoinCode(
   workspaceId: string,
-  memberEmails: string[],
-  ownerEmail?: string
-): Promise<string[]> {
-  const cleanEmails = sanitizeMemberEmails(memberEmails);
-  const wsRef = doc(db, 'workspaces', workspaceId);
-  const payload: Record<string, unknown> = {
-    memberEmails: cleanEmails,
+  currentJoinCode: string,
+  ownerEmail: string,
+  schoolName: string
+): Promise<string> {
+  const cleanOwnerEmail = clampStr(ownerEmail.trim().toLowerCase(), 200, '');
+  const cleanSchoolName = clampStr(schoolName.trim() || 'Ruang Kerja Sekolah', 200, 'Ruang Kerja Sekolah');
+  const existingCode = currentJoinCode.trim().toUpperCase();
+
+  if (existingCode && /^[A-Z0-9_-]{8,32}$/.test(existingCode)) {
+    const codeRef = doc(db, 'joinCodes', existingCode);
+    try {
+      const snap = await getDoc(codeRef);
+      if (snap.exists() && snap.data()?.active === true) {
+        return existingCode;
+      }
+      if (!snap.exists()) {
+        await setDoc(codeRef, {
+          code: existingCode,
+          workspaceId,
+          ownerId: workspaceId,
+          ownerEmail: cleanOwnerEmail,
+          schoolName: cleanSchoolName,
+          active: true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return existingCode;
+      }
+    } catch {
+      // Fall through to generate a fresh code if needed
+    }
+  }
+
+  const newCode = generateRandomJoinCode();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'joinCodes', newCode), {
+    code: newCode,
+    workspaceId,
+    ownerId: workspaceId,
+    ownerEmail: cleanOwnerEmail,
+    schoolName: cleanSchoolName,
+    active: true,
+    createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
-  };
-  if (typeof ownerEmail === 'string' && ownerEmail.trim()) {
-    payload.ownerEmail = clampStr(ownerEmail.trim().toLowerCase(), 200, '');
+  });
+  batch.update(doc(db, 'workspaces', workspaceId), {
+    joinCode: newCode,
+    ...(cleanOwnerEmail ? { ownerEmail: cleanOwnerEmail } : {}),
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `joinCodes/${newCode}`);
+  }
+  return newCode;
+}
+
+export async function regenerateWorkspaceJoinCode(
+  workspaceId: string,
+  oldJoinCode: string,
+  ownerEmail: string,
+  schoolName: string
+): Promise<string> {
+  const cleanOwnerEmail = clampStr(ownerEmail.trim().toLowerCase(), 200, '');
+  const cleanSchoolName = clampStr(schoolName.trim() || 'Ruang Kerja Sekolah', 200, 'Ruang Kerja Sekolah');
+  const newCode = generateRandomJoinCode();
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'joinCodes', newCode), {
+    code: newCode,
+    workspaceId,
+    ownerId: workspaceId,
+    ownerEmail: cleanOwnerEmail,
+    schoolName: cleanSchoolName,
+    active: true,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'workspaces', workspaceId), {
+    joinCode: newCode,
+    ...(cleanOwnerEmail ? { ownerEmail: cleanOwnerEmail } : {}),
+    updatedAt: serverTimestamp(),
+  });
+  if (oldJoinCode && /^[A-Z0-9_-]{8,32}$/.test(oldJoinCode.trim().toUpperCase())) {
+    batch.delete(doc(db, 'joinCodes', oldJoinCode.trim().toUpperCase()));
   }
   try {
-    await updateDoc(wsRef, payload);
+    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspaceId}`);
+    handleFirestoreError(error, OperationType.WRITE, `joinCodes/${newCode}`);
   }
-  return cleanEmails;
+  return newCode;
+}
+
+async function upsertMemberAndEmailLink(
+  workspaceId: string,
+  memberEmail: string,
+  addedByUid: string,
+  ownerEmail: string,
+  schoolName: string,
+  joinCodeUsed?: string
+): Promise<void> {
+  const cleanEmail = memberEmail.trim().toLowerCase();
+  const cleanOwnerEmail = clampStr(ownerEmail.trim().toLowerCase(), 200, '');
+  const cleanSchoolName = clampStr(schoolName.trim() || 'Ruang Kerja Sekolah', 200, 'Ruang Kerja Sekolah');
+
+  const memberRef = doc(db, 'workspaces', workspaceId, 'members', cleanEmail);
+  const linkRef = doc(db, 'emailLinks', cleanEmail);
+
+  const [memberSnap, linkSnap] = await Promise.all([getDoc(memberRef), getDoc(linkRef)]);
+
+  const batch = writeBatch(db);
+  if (!memberSnap.exists()) {
+    batch.set(memberRef, {
+      email: cleanEmail,
+      workspaceId,
+      ownerId: workspaceId,
+      role: 'editor',
+      addedBy: addedByUid,
+      ...(joinCodeUsed ? { joinCode: joinCodeUsed } : {}),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  if (!linkSnap.exists()) {
+    batch.set(linkRef, {
+      email: cleanEmail,
+      workspaceId,
+      ownerId: workspaceId,
+      ownerEmail: cleanOwnerEmail,
+      schoolName: cleanSchoolName,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    batch.update(linkRef, {
+      workspaceId,
+      ownerId: workspaceId,
+      ownerEmail: cleanOwnerEmail,
+      schoolName: cleanSchoolName,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  await batch.commit();
+}
+
+export async function addWorkspaceMemberEmail(
+  workspaceId: string,
+  memberEmail: string,
+  currentMembers: string[],
+  ownerUid: string,
+  ownerEmail: string,
+  schoolName: string
+): Promise<string[]> {
+  const cleanEmail = memberEmail.trim().toLowerCase();
+  if (!/^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(cleanEmail)) {
+    throw new Error('INVALID_EMAIL');
+  }
+  const nextMembers = sanitizeMemberEmails([...currentMembers, cleanEmail]);
+  try {
+    await upsertMemberAndEmailLink(workspaceId, cleanEmail, ownerUid, ownerEmail, schoolName);
+    await updateDoc(doc(db, 'workspaces', workspaceId), {
+      memberEmails: nextMembers,
+      ...(ownerEmail.trim()
+        ? { ownerEmail: clampStr(ownerEmail.trim().toLowerCase(), 200, '') }
+        : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/members/${cleanEmail}`);
+  }
+  return nextMembers;
+}
+
+export async function removeWorkspaceMemberEmail(
+  workspaceId: string,
+  memberEmail: string,
+  currentMembers: string[]
+): Promise<string[]> {
+  const cleanEmail = memberEmail.trim().toLowerCase();
+  const nextMembers = sanitizeMemberEmails(currentMembers.filter((e) => e !== cleanEmail));
+  try {
+    const linkRef = doc(db, 'emailLinks', cleanEmail);
+    const linkSnap = await getDoc(linkRef);
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'workspaces', workspaceId, 'members', cleanEmail));
+    if (linkSnap.exists() && linkSnap.data()?.workspaceId === workspaceId) {
+      batch.delete(linkRef);
+    }
+    batch.update(doc(db, 'workspaces', workspaceId), {
+      memberEmails: nextMembers,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `workspaces/${workspaceId}/members/${cleanEmail}`);
+  }
+  return nextMembers;
+}
+
+export async function joinWorkspaceByCode(
+  rawCode: string,
+  userEmail: string,
+  userUid: string
+): Promise<SharedWorkspaceSummary> {
+  const cleanCode = rawCode.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{8,32}$/.test(cleanCode)) {
+    throw new Error('Format kode undangan tidak valid.');
+  }
+  const cleanEmail = userEmail.trim().toLowerCase();
+  if (!/^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(cleanEmail)) {
+    throw new Error('Akun harus memiliki email Google terverifikasi.');
+  }
+
+  let codeSnap;
+  try {
+    codeSnap = await getDoc(doc(db, 'joinCodes', cleanCode));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `joinCodes/${cleanCode}`);
+  }
+
+  if (!codeSnap.exists() || codeSnap.data()?.active !== true) {
+    throw new Error('Kode undangan tidak ditemukan atau sudah dinonaktifkan.');
+  }
+
+  const d = codeSnap.data();
+  const targetWorkspaceId = String(d.workspaceId ?? '');
+  const ownerId = String(d.ownerId ?? targetWorkspaceId);
+  const ownerEmail = String(d.ownerEmail ?? '');
+  const schoolName = String(d.schoolName ?? 'Ruang Kerja Sekolah');
+
+  if (!targetWorkspaceId) {
+    throw new Error('Data kode undangan tidak lengkap.');
+  }
+
+  if (targetWorkspaceId !== userUid) {
+    try {
+      await upsertMemberAndEmailLink(
+        targetWorkspaceId,
+        cleanEmail,
+        userUid,
+        ownerEmail,
+        schoolName,
+        cleanCode
+      );
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        OperationType.WRITE,
+        `workspaces/${targetWorkspaceId}/members/${cleanEmail}`
+      );
+    }
+  }
+
+  return {
+    workspaceId: targetWorkspaceId,
+    ownerId,
+    ownerEmail,
+    schoolName,
+    examShortTitle: 'Ujian',
+    memberEmails: [],
+  };
+}
+
+export async function leaveSharedWorkspace(workspaceId: string, userEmail: string): Promise<void> {
+  const cleanEmail = userEmail.trim().toLowerCase();
+  if (!cleanEmail) return;
+  try {
+    const linkRef = doc(db, 'emailLinks', cleanEmail);
+    const linkSnap = await getDoc(linkRef);
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'workspaces', workspaceId, 'members', cleanEmail));
+    if (linkSnap.exists() && linkSnap.data()?.workspaceId === workspaceId) {
+      batch.delete(linkRef);
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `workspaces/${workspaceId}/members/${cleanEmail}`
+    );
+  }
+}
+
+export async function syncLegacyMemberEmails(
+  workspaceId: string,
+  legacyEmails: string[],
+  ownerUid: string,
+  ownerEmail: string,
+  schoolName: string
+): Promise<void> {
+  for (const email of legacyEmails) {
+    try {
+      await upsertMemberAndEmailLink(workspaceId, email, ownerUid, ownerEmail, schoolName);
+    } catch {
+      // Ignore individual legacy migration errors
+    }
+  }
+}
+
+export function subscribeToWorkspaceMembers(
+  workspaceId: string,
+  onUpdate: (emails: string[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'workspaces', workspaceId, 'members'),
+    where('ownerId', '==', workspaceId)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const emails = snap.docs
+        .map((d) => String(d.data()?.email ?? d.id).trim().toLowerCase())
+        .filter(Boolean);
+      onUpdate(sanitizeMemberEmails(emails));
+    },
+    () => {
+      // Ignore member list read error for non-owners
+    }
+  );
 }
 
 export function subscribeToSharedWorkspaces(
@@ -604,35 +928,34 @@ export function subscribeToSharedWorkspaces(
   onError?: (err: Error) => void
 ): Unsubscribe {
   const normalized = userEmail.trim().toLowerCase();
-  if (!normalized) {
+  if (!normalized || !/^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(normalized)) {
     onUpdate([]);
     return () => {};
   }
 
-  const q = query(
-    collection(db, 'workspaces'),
-    where('memberEmails', 'array-contains', normalized)
-  );
-
   return onSnapshot(
-    q,
+    doc(db, 'emailLinks', normalized),
     (snap) => {
-      const items: SharedWorkspaceSummary[] = [];
-      snap.docs.forEach((docSnap) => {
-        if (docSnap.id === currentUid) return;
-        const d = docSnap.data();
-        const school = (d.school ?? {}) as Partial<SchoolConfig>;
-        const exam = (d.exam ?? {}) as Partial<ExamConfig>;
-        items.push({
-          workspaceId: docSnap.id,
-          ownerId: String(d.ownerId ?? docSnap.id),
+      if (!snap.exists()) {
+        onUpdate([]);
+        return;
+      }
+      const d = snap.data();
+      const targetWorkspaceId = String(d.workspaceId ?? '');
+      if (!targetWorkspaceId || targetWorkspaceId === currentUid) {
+        onUpdate([]);
+        return;
+      }
+      onUpdate([
+        {
+          workspaceId: targetWorkspaceId,
+          ownerId: String(d.ownerId ?? targetWorkspaceId),
           ownerEmail: String(d.ownerEmail ?? ''),
-          schoolName: String(school.schoolName ?? 'Ruang Kerja Sekolah'),
-          examShortTitle: String(exam.shortTitle ?? 'Ujian'),
-          memberEmails: sanitizeMemberEmails(d.memberEmails),
-        });
-      });
-      onUpdate(items);
+          schoolName: String(d.schoolName ?? 'Ruang Kerja Sekolah'),
+          examShortTitle: 'Ujian',
+          memberEmails: [],
+        },
+      ]);
     },
     (err) => {
       if (onError) {
@@ -1008,6 +1331,7 @@ export function subscribeToWorkspaceRealtime(
         workspaceId,
         ownerId: String(workspaceDocData.ownerId ?? workspaceId),
         ownerEmail: String(workspaceDocData.ownerEmail ?? ''),
+        joinCode: String(workspaceDocData.joinCode ?? ''),
         memberEmails: sanitizeMemberEmails(workspaceDocData.memberEmails),
       },
     });

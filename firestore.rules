@@ -12,6 +12,13 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailId(id) {
+      return id is string
+        && id.size() >= 3
+        && id.size() <= 200
+        && id.matches('^[a-z0-9_.+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -51,21 +58,16 @@ service cloud.firestore {
         (hasVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
-    function isListedMemberInDoc(wsData) {
+    function isMemberSubdoc(workspaceId) {
       return hasVerifiedEmail()
-        && ('memberEmails' in wsData)
-        && wsData.memberEmails is list
-        && wsData.memberEmails.size() <= 30
-        && normalizedEmail() in wsData.memberEmails;
+        && isValidEmailId(normalizedEmail())
+        && exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(normalizedEmail()));
     }
 
     function isWorkspaceAuthorized(workspaceId) {
       return workspaceId == request.auth.uid
         || isBootstrappedAdmin()
-        || (
-          hasVerifiedEmail()
-          && isListedMemberInDoc(get(/databases/$(database)/documents/workspaces/$(workspaceId)).data)
-        );
+        || isMemberSubdoc(workspaceId);
     }
 
     function isValidStringList(arr, maxLen) {
@@ -86,7 +88,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'school', 'exam', 'sk', 'rombels',
           'supervisorAssignments', 'grades', 'homeroomTeachers',
-          'memberEmails', 'ownerEmail',
+          'memberEmails', 'ownerEmail', 'joinCode',
           'createdAt', 'updatedAt'
         ])
         && isValidId(data.ownerId)
@@ -102,6 +104,57 @@ service cloud.firestore {
         && data.homeroomTeachers.size() <= 50
         && (!('memberEmails' in data) || isValidStringList(data.memberEmails, 30))
         && (!('ownerEmail' in data) || isValidStr(data.ownerEmail, 0, 200))
+        && (!('joinCode' in data) || isValidStr(data.joinCode, 0, 32))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data) {
+      return data.keys().hasAll([
+          'email', 'workspaceId', 'ownerId', 'role', 'addedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email', 'workspaceId', 'ownerId', 'role', 'addedBy', 'joinCode', 'createdAt', 'updatedAt'
+        ])
+        && isValidEmailId(data.email)
+        && isValidId(data.workspaceId)
+        && isValidId(data.ownerId)
+        && data.role == 'editor'
+        && isValidId(data.addedBy)
+        && (!('joinCode' in data) || isValidId(data.joinCode))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmailLink(data) {
+      return data.keys().hasAll([
+          'email', 'workspaceId', 'ownerId', 'ownerEmail', 'schoolName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email', 'workspaceId', 'ownerId', 'ownerEmail', 'schoolName', 'createdAt', 'updatedAt'
+        ])
+        && isValidEmailId(data.email)
+        && isValidId(data.workspaceId)
+        && isValidId(data.ownerId)
+        && isValidStr(data.ownerEmail, 0, 200)
+        && isValidStr(data.schoolName, 0, 200)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJoinCode(data) {
+      return data.keys().hasAll([
+          'code', 'workspaceId', 'ownerId', 'ownerEmail', 'schoolName', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'workspaceId', 'ownerId', 'ownerEmail', 'schoolName', 'active', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.code) && data.code.size() >= 8 && data.code.size() <= 32
+        && isValidId(data.workspaceId)
+        && isValidId(data.ownerId)
+        && isValidStr(data.ownerEmail, 0, 200)
+        && isValidStr(data.schoolName, 0, 200)
+        && data.active is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -247,16 +300,91 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    // Direct email-to-workspace lookup (single doc get only for verified self/owner)
+    match /emailLinks/{emailId} {
+      allow get: if hasVerifiedEmail() && isValidEmailId(emailId) && (
+        normalizedEmail() == emailId
+        || (resource != null && existing().ownerId == request.auth.uid)
+        || isBootstrappedAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        existing().ownerId == request.auth.uid
+        || isBootstrappedAdmin()
+      );
+      allow create: if hasVerifiedEmail()
+        && isValidEmailId(emailId)
+        && isValidEmailLink(incoming())
+        && incoming().email == emailId
+        && incoming().ownerId == incoming().workspaceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().workspaceId == request.auth.uid
+          || isBootstrappedAdmin()
+          || (
+            normalizedEmail() == emailId
+            && existsAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)/members/$(emailId))
+          )
+        );
+      allow update: if hasVerifiedEmail()
+        && isValidEmailId(emailId)
+        && isValidEmailLink(incoming())
+        && incoming().email == existing().email
+        && incoming().ownerId == incoming().workspaceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().workspaceId == request.auth.uid
+          || isBootstrappedAdmin()
+          || (
+            normalizedEmail() == emailId
+            && existsAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)/members/$(emailId))
+          )
+        );
+      allow delete: if hasVerifiedEmail() && isValidEmailId(emailId) && (
+        normalizedEmail() == emailId
+        || (resource != null && existing().ownerId == request.auth.uid)
+        || isBootstrappedAdmin()
+      );
+    }
+
+    // Invite codes for 1-click multi-device joining (get by exact code only, never list)
+    match /joinCodes/{codeId} {
+      allow get: if hasVerifiedEmail() && isValidId(codeId) && codeId.size() >= 8;
+      allow list: if false;
+      allow create: if hasVerifiedEmail()
+        && isValidId(codeId)
+        && isValidJoinCode(incoming())
+        && incoming().code == codeId
+        && incoming().workspaceId == request.auth.uid
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if hasVerifiedEmail()
+        && isValidId(codeId)
+        && isValidJoinCode(incoming())
+        && incoming().code == existing().code
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isBootstrappedAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['schoolName', 'active', 'updatedAt']);
+      allow delete: if hasVerifiedEmail() && isValidId(codeId) && resource != null && (
+        existing().ownerId == request.auth.uid || isBootstrappedAdmin()
+      );
+    }
+
     // Workspaces root collection
     match /workspaces/{workspaceId} {
       allow get: if isVerifiedUser() && isValidId(workspaceId) && (
         workspaceId == request.auth.uid
-        || (resource != null && (existing().ownerId == request.auth.uid || isListedMemberInDoc(existing())))
-        || isAdmin()
+        || (resource != null && existing().ownerId == request.auth.uid)
+        || isBootstrappedAdmin()
+        || isMemberSubdoc(workspaceId)
       );
       allow list: if isVerifiedUser() && (
         existing().ownerId == request.auth.uid
-        || isListedMemberInDoc(existing())
         || isBootstrappedAdmin()
       );
 
@@ -281,11 +409,11 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'school', 'exam', 'sk', 'rombels',
               'supervisorAssignments', 'grades', 'homeroomTeachers',
-              'memberEmails', 'ownerEmail', 'updatedAt'
+              'memberEmails', 'ownerEmail', 'joinCode', 'updatedAt'
             ])
           )
           || (
-            isListedMemberInDoc(existing())
+            isMemberSubdoc(workspaceId)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'school', 'exam', 'sk', 'rombels',
               'supervisorAssignments', 'grades', 'homeroomTeachers', 'updatedAt'
@@ -294,6 +422,43 @@ service cloud.firestore {
         );
 
       allow delete: if isVerifiedUser() && isValidId(workspaceId) && resource != null && (existing().ownerId == request.auth.uid || isAdmin());
+
+      // Subcollection: Authorized Collaborator Members
+      match /members/{emailId} {
+        allow get: if hasVerifiedEmail() && isValidId(workspaceId) && isValidEmailId(emailId) && (
+          workspaceId == request.auth.uid
+          || normalizedEmail() == emailId
+          || isBootstrappedAdmin()
+        );
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isBootstrappedAdmin());
+        allow create: if hasVerifiedEmail()
+          && isValidId(workspaceId)
+          && isValidEmailId(emailId)
+          && isValidWorkspaceMember(incoming())
+          && incoming().email == emailId
+          && incoming().workspaceId == workspaceId
+          && incoming().ownerId == workspaceId
+          && incoming().addedBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            workspaceId == request.auth.uid
+            || isBootstrappedAdmin()
+            || (
+              normalizedEmail() == emailId
+              && ('joinCode' in incoming())
+              && exists(/databases/$(database)/documents/joinCodes/$(incoming().joinCode))
+              && get(/databases/$(database)/documents/joinCodes/$(incoming().joinCode)).data.active == true
+              && get(/databases/$(database)/documents/joinCodes/$(incoming().joinCode)).data.workspaceId == workspaceId
+            )
+          );
+        allow update: if false;
+        allow delete: if hasVerifiedEmail() && isValidId(workspaceId) && isValidEmailId(emailId) && (
+          workspaceId == request.auth.uid
+          || normalizedEmail() == emailId
+          || isBootstrappedAdmin()
+        );
+      }
 
       // Subcollection: Committee Members
       match /committee/{memberId} {

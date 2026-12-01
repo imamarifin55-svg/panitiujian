@@ -17,16 +17,69 @@ import {
   CheckCircle2,
   Award,
   BadgeCheck,
+  Copy,
+  Link2,
+  KeyRound,
+  ArrowRightLeft,
+  Check,
 } from 'lucide-react';
 import { ExamAppData, NavSection } from '../types/exam';
 import { detectSupervisorConflicts, formatDateIndo, getUniqueScheduleDates } from '../utils/formatters';
+import type { WorkspaceCollaborationProps } from './SetupSchoolPage';
 
 interface OverviewPageProps {
   data: ExamAppData;
   onNavigate: (section: NavSection) => void;
+  workspaceCollab?: WorkspaceCollaborationProps;
 }
 
-export const OverviewPage: React.FC<OverviewPageProps> = ({ data, onNavigate }) => {
+export const OverviewPage: React.FC<OverviewPageProps> = ({
+  data,
+  onNavigate,
+  workspaceCollab,
+}) => {
+  const [joinCodeInput, setJoinCodeInput] = React.useState('');
+  const [joinBusy, setJoinBusy] = React.useState(false);
+  const [joinError, setJoinError] = React.useState<string | null>(null);
+  const [collabNotice, setCollabNotice] = React.useState<string | null>(null);
+
+  const showCollabNotice = (msg: string) => {
+    setCollabNotice(msg);
+    window.setTimeout(() => setCollabNotice(null), 3000);
+  };
+
+  const handleCopy = async (text: string, msg: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showCollabNotice(msg);
+    } catch {
+      showCollabNotice('Gagal menyalin otomatis. Salin kode secara manual.');
+    }
+  };
+
+  const handleQuickJoin = async () => {
+    if (!workspaceCollab) return;
+    const clean = joinCodeInput.trim().toUpperCase();
+    if (!clean || clean.length < 8) {
+      setJoinError('Masukkan kode undangan yang valid (contoh: SMP-XXXXXXXX).');
+      return;
+    }
+    setJoinError(null);
+    setJoinBusy(true);
+    try {
+      await workspaceCollab.onJoinByCode(clean);
+      setJoinCodeInput('');
+      showCollabNotice('Berhasil terhubung ke Ruang Kerja Bersama!');
+    } catch (err) {
+      setJoinError(err instanceof Error ? err.message : 'Gagal menghubungkan ke ruang kerja.');
+    } finally {
+      setJoinBusy(false);
+    }
+  };
+
+  const isOwner = workspaceCollab
+    ? workspaceCollab.activeWorkspaceId === workspaceCollab.currentUserUid
+    : true;
   const conflicts = detectSupervisorConflicts(data.schedules, data.rooms, data.supervisorAssignments);
   const examDays = getUniqueScheduleDates(data.schedules);
   const unassignedStudents = data.students.filter((s) => !s.roomId || !s.participantNumber).length;
@@ -268,6 +321,194 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ data, onNavigate }) 
           </div>
         </div>
       </div>
+
+      {/* Multi-Device Realtime Sync Card */}
+      {workspaceCollab && (
+        <div className="bg-white border border-blue-200/80 rounded-xl shadow-sm overflow-hidden">
+          <div className="px-6 py-4 bg-[#F5F9FF]/80 border-b border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-white border border-blue-200 flex items-center justify-center shrink-0 mt-0.5">
+                <UsersRound className="w-4 h-4 text-[#0C3B8E]" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-base font-semibold text-[#07225A]">
+                    Sinkronisasi Multi-Perangkat (Realtime)
+                  </h2>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                      isOwner
+                        ? 'bg-blue-50 text-[#07225A] border-blue-200'
+                        : 'bg-amber-50 text-amber-900 border-amber-200'
+                    }`}
+                  >
+                    {isOwner ? 'Pemilik Ruang Kerja' : 'Anggota Ruang Kerja Bersama'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {isOwner
+                    ? `Akun: ${workspaceCollab.currentUserEmail || workspaceCollab.currentUserUid} · ${workspaceCollab.memberEmails.length} perangkat/email terhubung`
+                    : `Terhubung ke data sekolah milik ${workspaceCollab.ownerEmail || workspaceCollab.ownerId} — perubahan langsung sinkron antar perangkat.`}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {collabNotice && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-lg">
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{collabNotice}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('setup')}
+                className="px-3 py-1.5 text-xs font-semibold text-[#07225A] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                Kelola Tim & Email <ArrowRight className="w-3.5 h-3.5 text-amber-600" />
+              </button>
+            </div>
+          </div>
+
+          <div className="p-6 space-y-4">
+            {isOwner ? (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div className="p-4 rounded-lg bg-[#F5F9FF]/70 border border-blue-200/80 space-y-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#07225A]">
+                      Undang Perangkat Lain (Gunakan Kode atau Link)
+                    </p>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Perangkat lain cukup buka Link Undangan atau masukkan kode ini setelah login Google dengan email apa saja.
+                    </p>
+                  </div>
+                  {workspaceCollab.joinCode ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="px-3 py-1.5 rounded-lg bg-white border border-blue-300 font-mono-nums text-sm font-bold tracking-wider text-[#07225A]">
+                        {workspaceCollab.joinCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleCopy(workspaceCollab.joinCode, 'Kode undangan disalin.')
+                        }
+                        className="px-3 py-1.5 text-xs font-semibold text-[#07225A] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5 text-[#0C3B8E]" /> Salin Kode
+                      </button>
+                      {typeof window !== 'undefined' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const url = new URL(window.location.href);
+                            url.search = `?gabung=${encodeURIComponent(workspaceCollab.joinCode)}`;
+                            void handleCopy(url.toString(), 'Link undangan disalin.');
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Link2 className="w-3.5 h-3.5 text-amber-300" /> Salin Link Undangan
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">Menyiapkan kode undangan sekolah...</p>
+                  )}
+                </div>
+
+                <div className="p-4 rounded-lg bg-slate-50/70 border border-slate-200 space-y-2.5">
+                  <label
+                    htmlFor="overview-join-code"
+                    className="block text-xs font-semibold text-[#07225A]"
+                  >
+                    Atau Gabung ke Data Sekolah dari Perangkat Utama Lain
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      id="overview-join-code"
+                      type="text"
+                      value={joinCodeInput}
+                      onChange={(e) => {
+                        setJoinCodeInput(e.target.value.toUpperCase());
+                        if (joinError) setJoinError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleQuickJoin();
+                        }
+                      }}
+                      placeholder="Contoh: SMP-8K4M2P9Q"
+                      disabled={joinBusy}
+                      className="flex-1 px-3 py-1.5 text-sm font-mono-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-[#0C3B8E]"
+                    />
+                    <button
+                      type="button"
+                      disabled={joinBusy}
+                      onClick={() => void handleQuickJoin()}
+                      className="px-3.5 py-1.5 text-xs font-semibold text-[#07225A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>{joinBusy ? 'Menghubungkan...' : 'Hubungkan'}</span>
+                    </button>
+                  </div>
+                  {joinError && <p className="text-xs text-rose-600">{joinError}</p>}
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-lg bg-amber-50/60 border border-amber-200">
+                <div className="text-xs text-amber-950 space-y-0.5">
+                  <p className="font-semibold">Mode Kolaborasi Aktif</p>
+                  <p>
+                    Setiap perubahan data sekolah, peserta, pengawas, jadwal, maupun nilai yang Anda simpan langsung terbaca di perangkat utama dan perangkat panitia lainnya.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => workspaceCollab.onSelectWorkspace(workspaceCollab.currentUserUid)}
+                    className="px-3 py-1.5 text-xs font-semibold text-[#07225A] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" /> Ruang Kerja Pribadi
+                  </button>
+                  <button
+                    type="button"
+                    disabled={joinBusy}
+                    onClick={async () => {
+                      setJoinBusy(true);
+                      try {
+                        await workspaceCollab.onLeaveSharedWorkspace();
+                        showCollabNotice('Berhasil keluar dari ruang kerja bersama.');
+                      } finally {
+                        setJoinBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-white border border-rose-200 rounded-lg hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                  >
+                    Keluar Ruang Bersama
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isOwner && workspaceCollab.sharedWorkspaces.length > 0 && (
+              <div className="pt-2 border-t border-blue-100 flex flex-wrap items-center gap-2 text-xs">
+                <span className="font-semibold text-[#07225A] inline-flex items-center gap-1.5 mr-1">
+                  <ArrowRightLeft className="w-3.5 h-3.5 text-[#0C3B8E]" /> Pindah ke Sekolah Bersama:
+                </span>
+                {workspaceCollab.sharedWorkspaces.map((ws) => (
+                  <button
+                    key={ws.workspaceId}
+                    type="button"
+                    onClick={() => workspaceCollab.onSelectWorkspace(ws.workspaceId)}
+                    className="px-2.5 py-1 rounded-md font-semibold bg-blue-50 text-[#07225A] border border-blue-200 hover:bg-blue-100 cursor-pointer"
+                  >
+                    {ws.schoolName}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Data Readiness Table */}
       <div className="bg-white border border-blue-200/80 rounded-xl shadow-sm overflow-hidden">

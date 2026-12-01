@@ -49,6 +49,11 @@
           "maxLength": 200,
           "description": "Email address of the workspace owner for collaborator visibility."
         },
+        "joinCode": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Active school join code for multi-device committee access."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -498,12 +503,147 @@
         }
       },
       "required": ["uid", "email", "createdAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Authorized collaborator membership record scoped to a workspace.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["editor"]
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "workspaceId", "ownerId", "role", "addedBy", "createdAt", "updatedAt"]
+    },
+    "EmailLink": {
+      "title": "EmailLink",
+      "description": "Deterministic email-to-workspace index for automatic multi-device discovery.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "schoolName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "workspaceId", "ownerId", "ownerEmail", "schoolName", "createdAt", "updatedAt"]
+    },
+    "JoinCode": {
+      "title": "JoinCode",
+      "description": "School invite join code mapping to a shared workspace.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "schoolName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "workspaceId", "ownerId", "ownerEmail", "schoolName", "active", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/workspaces/{workspaceId}": {
       "schema": { "$ref": "#/entities/Workspace" },
       "description": "Root exam committee workspace owned by an authenticated user."
+    },
+    "/workspaces/{workspaceId}/members/{emailId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Authorized collaborator membership subcollection."
     },
     "/workspaces/{workspaceId}/committee/{memberId}": {
       "schema": { "$ref": "#/entities/CommitteeMember" },
@@ -528,6 +668,14 @@
     "/workspaces/{workspaceId}/certificates/{certificateId}": {
       "schema": { "$ref": "#/entities/ChampionCertificate" },
       "description": "Class champion certificates subcollection."
+    },
+    "/emailLinks/{emailId}": {
+      "schema": { "$ref": "#/entities/EmailLink" },
+      "description": "Direct email-to-workspace lookup document."
+    },
+    "/joinCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/JoinCode" },
+      "description": "Invite code documents for multi-device joining."
     },
     "/admins/{userId}": {
       "schema": { "$ref": "#/entities/AdminUser" },

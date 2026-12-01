@@ -11,6 +11,10 @@ import {
   UsersRound,
   MailPlus,
   ArrowRightLeft,
+  Copy,
+  Link2,
+  KeyRound,
+  RefreshCw,
 } from 'lucide-react';
 import { ExamAppData, ExamTypePreset } from '../types/exam';
 import { EXAM_TYPE_LABELS } from '../data/defaultData';
@@ -23,9 +27,14 @@ export interface WorkspaceCollaborationProps {
   activeWorkspaceId: string;
   ownerId: string;
   ownerEmail: string;
+  joinCode: string;
   memberEmails: string[];
   sharedWorkspaces: SharedWorkspaceSummary[];
-  onUpdateMemberEmails: (nextEmails: string[]) => Promise<void>;
+  onAddMemberEmail: (email: string) => Promise<void>;
+  onRemoveMemberEmail: (email: string) => Promise<void>;
+  onJoinByCode: (code: string) => Promise<void>;
+  onRegenerateJoinCode: () => Promise<void>;
+  onLeaveSharedWorkspace: () => Promise<void>;
   onSelectWorkspace: (workspaceId: string) => void;
 }
 
@@ -57,18 +66,30 @@ export const SetupSchoolPage: React.FC<SetupSchoolPageProps> = ({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [confirmMode, setConfirmMode] = useState<'sample' | 'empty' | null>(null);
   const [memberEmailInput, setMemberEmailInput] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState('');
   const [memberBusy, setMemberBusy] = useState(false);
+  const [joinBusy, setJoinBusy] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 3000);
   };
 
+  const handleCopyText = async (text: string, successLabel: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(successLabel);
+    } catch {
+      showToast('Gagal menyalin otomatis. Silakan salin manual.');
+    }
+  };
+
   const handleAddMemberEmail = async () => {
     if (!workspaceCollab) return;
     const raw = memberEmailInput.trim().toLowerCase();
-    if (!raw || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw)) {
+    if (!raw || !/^[a-z0-9_.+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(raw)) {
       setMemberError('Masukkan alamat email Google yang valid (misalnya panitia@gmail.com).');
       return;
     }
@@ -88,7 +109,7 @@ export const SetupSchoolPage: React.FC<SetupSchoolPageProps> = ({
     setMemberError(null);
     setMemberBusy(true);
     try {
-      await workspaceCollab.onUpdateMemberEmails([...workspaceCollab.memberEmails, raw]);
+      await workspaceCollab.onAddMemberEmail(raw);
       setMemberEmailInput('');
       showToast(`Email ${raw} berhasil diberi akses ruang kerja.`);
     } catch {
@@ -103,14 +124,32 @@ export const SetupSchoolPage: React.FC<SetupSchoolPageProps> = ({
     setMemberError(null);
     setMemberBusy(true);
     try {
-      await workspaceCollab.onUpdateMemberEmails(
-        workspaceCollab.memberEmails.filter((e) => e !== emailToRemove)
-      );
+      await workspaceCollab.onRemoveMemberEmail(emailToRemove);
       showToast(`Akses untuk ${emailToRemove} telah dihapus.`);
     } catch {
       setMemberError('Gagal menghapus email dari daftar akses.');
     } finally {
       setMemberBusy(false);
+    }
+  };
+
+  const handleJoinCodeSubmit = async () => {
+    if (!workspaceCollab) return;
+    const clean = joinCodeInput.trim().toUpperCase();
+    if (!clean || clean.length < 8) {
+      setJoinError('Masukkan kode gabung sekolah yang valid (contoh: SMP-XXXXXXXX).');
+      return;
+    }
+    setJoinError(null);
+    setJoinBusy(true);
+    try {
+      await workspaceCollab.onJoinByCode(clean);
+      setJoinCodeInput('');
+      showToast('Berhasil terhubung ke Ruang Kerja Bersama!');
+    } catch (err) {
+      setJoinError(err instanceof Error ? err.message : 'Gagal terhubung ke kode sekolah.');
+    } finally {
+      setJoinBusy(false);
     }
   };
 
@@ -400,81 +439,199 @@ export const SetupSchoolPage: React.FC<SetupSchoolPageProps> = ({
           )}
 
           {workspaceCollab.activeWorkspaceId === workspaceCollab.currentUserUid ? (
-            <div className="space-y-3">
-              <div>
+            <div className="space-y-5">
+              {/* Cara 1: Kode & Link Undangan Cepat */}
+              <div className="p-4 rounded-lg bg-gradient-to-br from-[#F5F9FF] to-white border border-blue-200 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-[#07225A]">
+                      Cara 1 (Paling Cepat): Bagikan Kode / Link Undangan Sekolah
+                    </p>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Perangkat lain cukup buka link undangan atau masukkan kode ini setelah login Google dengan email apa saja.
+                    </p>
+                  </div>
+                  {workspaceCollab.joinCode && (
+                    <button
+                      type="button"
+                      disabled={memberBusy}
+                      onClick={() => void workspaceCollab.onRegenerateJoinCode()}
+                      className="self-start sm:self-center text-[11px] font-semibold text-[#0C3B8E] hover:text-[#07225A] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      title="Ganti dengan kode baru (kode lama akan nonaktif)"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Buat Kode Baru
+                    </button>
+                  )}
+                </div>
+
+                {workspaceCollab.joinCode ? (
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="px-3.5 py-2 rounded-lg bg-white border border-blue-300 font-mono-nums text-sm font-bold tracking-wider text-[#07225A]">
+                      {workspaceCollab.joinCode}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyText(workspaceCollab.joinCode, 'Kode gabung berhasil disalin.')
+                      }
+                      className="px-3 py-2 text-xs font-semibold text-[#07225A] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5 text-[#0C3B8E]" /> Salin Kode
+                    </button>
+                    {typeof window !== 'undefined' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const url = new URL(window.location.href);
+                          url.search = `?gabung=${encodeURIComponent(workspaceCollab.joinCode)}`;
+                          void handleCopyText(url.toString(), 'Link undangan berhasil disalin.');
+                        }}
+                        className="px-3 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Link2 className="w-3.5 h-3.5 text-amber-300" /> Salin Link Undangan
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">Menyiapkan kode undangan sekolah...</p>
+                )}
+              </div>
+
+              {/* Cara 2: Daftar Email Langsung */}
+              <div className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="member-email-input"
+                    className="block text-xs font-semibold text-[#0A2E73] mb-1.5"
+                  >
+                    Cara 2: Daftarkan Email Google Perangkat Lain Secara Langsung
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      id="member-email-input"
+                      type="email"
+                      value={memberEmailInput}
+                      onChange={(e) => {
+                        setMemberEmailInput(e.target.value);
+                        if (memberError) setMemberError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleAddMemberEmail();
+                        }
+                      }}
+                      placeholder="Contoh: guru.panitia@gmail.com"
+                      disabled={memberBusy}
+                      className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0C3B8E]"
+                    />
+                    <button
+                      type="button"
+                      disabled={memberBusy}
+                      onClick={() => void handleAddMemberEmail()}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                    >
+                      <MailPlus className="w-3.5 h-3.5 text-amber-300" />
+                      <span>{memberBusy ? 'Menyimpan...' : 'Tambah Akses Email'}</span>
+                    </button>
+                  </div>
+                  {memberError && (
+                    <p className="text-xs text-rose-600 mt-1.5">{memberError}</p>
+                  )}
+                </div>
+
+                {workspaceCollab.memberEmails.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-slate-600">
+                      Perangkat / Email yang terhubung ke data sekolah ini ({workspaceCollab.memberEmails.length}):
+                    </p>
+                    <div className="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden bg-slate-50/50">
+                      {workspaceCollab.memberEmails.map((email) => (
+                        <div
+                          key={email}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                        >
+                          <span className="font-medium text-slate-800 break-all">{email}</span>
+                          <button
+                            type="button"
+                            disabled={memberBusy}
+                            onClick={() => void handleRemoveMemberEmail(email)}
+                            className="text-rose-600 hover:text-rose-800 font-semibold px-2 py-1 rounded hover:bg-rose-50 transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Belum ada perangkat lain yang terhubung. Bagikan kode di atas atau tambahkan email Google perangkat lain agar semua perubahan otomatis sinkron.
+                  </p>
+                )}
+              </div>
+
+              {/* Gabung ke Sekolah Lain (jika perangkat ini mau ikut data perangkat utama) */}
+              <div className="pt-4 border-t border-slate-200 space-y-2">
                 <label
-                  htmlFor="member-email-input"
-                  className="block text-xs font-semibold text-[#0A2E73] mb-1.5"
+                  htmlFor="join-code-input"
+                  className="block text-xs font-semibold text-[#0A2E73]"
                 >
-                  Daftar Email Google Panitia yang Diizinkan Mengakses Data Ini
+                  Atau Gabung ke Data Sekolah dari Perangkat Utama Lain
                 </label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input
-                    id="member-email-input"
-                    type="email"
-                    value={memberEmailInput}
+                    id="join-code-input"
+                    type="text"
+                    value={joinCodeInput}
                     onChange={(e) => {
-                      setMemberEmailInput(e.target.value);
-                      if (memberError) setMemberError(null);
+                      setJoinCodeInput(e.target.value.toUpperCase());
+                      if (joinError) setJoinError(null);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
-                        void handleAddMemberEmail();
+                        void handleJoinCodeSubmit();
                       }
                     }}
-                    placeholder="Contoh: guru.panitia@gmail.com"
-                    disabled={memberBusy}
-                    className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#0C3B8E]"
+                    placeholder="Masukkan kode undangan, misal: SMP-8K4M2P9Q"
+                    disabled={joinBusy}
+                    className="flex-1 px-3 py-2 text-sm font-mono-nums border border-slate-300 rounded-lg focus:outline-none focus:border-[#0C3B8E]"
                   />
                   <button
                     type="button"
-                    disabled={memberBusy}
-                    onClick={() => void handleAddMemberEmail()}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                    disabled={joinBusy}
+                    onClick={() => void handleJoinCodeSubmit()}
+                    className="px-4 py-2 text-xs font-semibold text-[#07225A] bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
                   >
-                    <MailPlus className="w-3.5 h-3.5 text-amber-300" />
-                    <span>{memberBusy ? 'Menyimpan...' : 'Tambah Akses Email'}</span>
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>{joinBusy ? 'Menghubungkan...' : 'Hubungkan ke Sekolah'}</span>
                   </button>
                 </div>
-                {memberError && (
-                  <p className="text-xs text-rose-600 mt-1.5">{memberError}</p>
-                )}
+                {joinError && <p className="text-xs text-rose-600">{joinError}</p>}
               </div>
-
-              {workspaceCollab.memberEmails.length > 0 ? (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-slate-600">
-                    Email terhubung ({workspaceCollab.memberEmails.length}/30):
-                  </p>
-                  <div className="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden bg-slate-50/50">
-                    {workspaceCollab.memberEmails.map((email) => (
-                      <div
-                        key={email}
-                        className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
-                      >
-                        <span className="font-medium text-slate-800 break-all">{email}</span>
-                        <button
-                          type="button"
-                          disabled={memberBusy}
-                          onClick={() => void handleRemoveMemberEmail(email)}
-                          className="text-rose-600 hover:text-rose-800 font-semibold px-2 py-1 rounded hover:bg-rose-50 transition-colors shrink-0 cursor-pointer disabled:opacity-50"
-                        >
-                          Hapus
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  Belum ada email anggota tambahan. Setelah email ditambahkan di sini, perangkat lain cukup login dengan Google memakai email tersebut untuk langsung membaca & memperbarui data yang sama.
-                </p>
-              )}
             </div>
           ) : (
-            <div className="p-3.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-900">
-              Anda sedang membuka Ruang Kerja Bersama. Setiap perubahan pada data sekolah, peserta, pengawas, jadwal, atau nilai akan langsung tersinkronisasi ke pemilik ruang kerja dan seluruh panitia yang terdaftar.
+            <div className="p-4 rounded-lg bg-amber-50/70 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+              <p>
+                Anda sedang terhubung ke Ruang Kerja Bersama. Setiap perubahan pada data sekolah, peserta, pengawas, jadwal, atau nilai langsung sinkron secara realtime ke semua perangkat lain.
+              </p>
+              <button
+                type="button"
+                disabled={joinBusy}
+                onClick={async () => {
+                  setJoinBusy(true);
+                  try {
+                    await workspaceCollab.onLeaveSharedWorkspace();
+                    showToast('Berhasil keluar dari ruang kerja bersama.');
+                  } finally {
+                    setJoinBusy(false);
+                  }
+                }}
+                className="px-3 py-1.5 text-xs font-semibold text-rose-700 bg-white border border-rose-200 rounded-lg hover:bg-rose-50 shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                Keluar dari Ruang Bersama
+              </button>
             </div>
           )}
         </div>
