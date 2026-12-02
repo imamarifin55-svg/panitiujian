@@ -289,6 +289,13 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ data, onUpdate, onNa
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
+              onClick={() => onNavigate('subject-teachers')}
+              className="px-3 py-1.5 text-xs font-semibold text-[#07225A] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              Guru Mapel ({data.subjectTeachers?.length ?? 0})
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigate('committee')}
               className="px-3 py-1.5 text-xs font-semibold text-[#07225A] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1.5 cursor-pointer"
             >

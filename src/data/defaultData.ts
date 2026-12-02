@@ -1,4 +1,4 @@
-import { ExamAppData, ExamTypePreset, Teacher } from '../types/exam';
+import { ExamAppData, ExamTypePreset, SubjectTeacherAssignment, Teacher } from '../types/exam';
 import {
   autoAssignSupervisors,
   autoDistributeByRombelRoom,
@@ -168,6 +168,97 @@ const initialTeachers: Teacher[] = [
   { id: 'tch_18', name: 'Rina Kusuma, S.Pd.', nip: '19850914 201101 2 012', rankOrPosition: 'Guru Prakarya / Penata', subject: 'Prakarya' },
 ];
 
+const initialSubjectTeachers: SubjectTeacherAssignment[] = [
+  {
+    id: 'subt_1',
+    teacherId: 'tch_12',
+    teacherName: 'Nurul Hidayah, S.Ag.',
+    teacherNip: '19840118 201101 2 009',
+    subject: 'Pendidikan Agama dan Budi Pekerti',
+    classes: ['7.1', '7.2', '7.3', '7.4', '8.1', '8.2', '8.3', '8.4'],
+  },
+  {
+    id: 'subt_2',
+    teacherId: 'tch_8',
+    teacherName: 'Siti Aminah, S.Pd.',
+    teacherNip: '19850719 201001 2 011',
+    subject: 'Bahasa Indonesia',
+    classes: ['7.1', '7.2', '7.3', '7.4', '8.1', '8.2'],
+  },
+  {
+    id: 'subt_3',
+    teacherId: 'tch_7',
+    teacherName: 'Budi Santoso, S.Pd.',
+    teacherNip: '19820312 200902 1 003',
+    subject: 'Matematika',
+    classes: ['7.1', '7.2', '7.3', '7.4', '8.1', '8.2', '8.3', '8.4'],
+  },
+  {
+    id: 'subt_4',
+    teacherId: 'tch_2',
+    teacherName: 'Imam Arifin, S.Pd., M.Pd.',
+    teacherNip: '19810817 200801 1 012',
+    subject: 'Matematika',
+    classes: ['9.1', '9.2', '9.3', '9.4'],
+  },
+  {
+    id: 'subt_5',
+    teacherId: 'tch_14',
+    teacherName: 'Fitri Handayani, S.Pd.',
+    teacherNip: '19890822 201503 2 007',
+    subject: 'Pendidikan Pancasila',
+    classes: ['7.1', '7.2', '7.3', '7.4', '8.1', '8.2', '8.3', '8.4', '9.1', '9.2', '9.3', '9.4'],
+  },
+  {
+    id: 'subt_6',
+    teacherId: 'tch_9',
+    teacherName: 'Hendra Wijaya, M.Pd.',
+    teacherNip: '19791104 200604 1 008',
+    subject: 'Ilmu Pengetahuan Alam (IPA)',
+    classes: ['7.1', '7.2', '7.3', '7.4', '9.1', '9.2', '9.3', '9.4'],
+  },
+  {
+    id: 'subt_7',
+    teacherId: 'tch_5',
+    teacherName: 'Agus Setiawan, S.Pd.',
+    teacherNip: '19860603 201402 1 002',
+    subject: 'Ilmu Pengetahuan Alam (IPA)',
+    classes: ['8.1', '8.2', '8.3', '8.4'],
+  },
+  {
+    id: 'subt_8',
+    teacherId: 'tch_10',
+    teacherName: 'Dewi Lestari, S.Pd.',
+    teacherNip: '19880425 201402 2 004',
+    subject: 'Bahasa Inggris',
+    classes: ['7.1', '7.2', '7.3', '7.4', '8.1', '8.2', '8.3', '8.4'],
+  },
+  {
+    id: 'subt_9',
+    teacherId: 'tch_3',
+    teacherName: 'Ratna Sari Dewi, S.Pd.',
+    teacherNip: '19870214 201101 2 014',
+    subject: 'Bahasa Inggris',
+    classes: ['9.1', '9.2', '9.3', '9.4'],
+  },
+  {
+    id: 'subt_10',
+    teacherId: 'tch_13',
+    teacherName: 'Eko Prasetyo, S.Pd.',
+    teacherNip: '19860512 201402 1 003',
+    subject: 'Ilmu Pengetahuan Sosial (IPS)',
+    classes: ['7.1', '7.2', '7.3', '7.4', '8.1', '8.2', '8.3', '8.4', '9.1', '9.2', '9.3', '9.4'],
+  },
+  {
+    id: 'subt_11',
+    teacherId: 'tch_11',
+    teacherName: 'Rizky Pratama, S.Kom.',
+    teacherNip: '19910910 201903 1 006',
+    subject: 'Informatika & Seni Budaya',
+    classes: ['7.1', '7.2', '7.3', '7.4', '8.1', '8.2', '8.3', '8.4', '9.1', '9.2', '9.3', '9.4'],
+  },
+];
+
 const sampleStudentNames: Array<[string, string, 'L' | 'P', string]> = [
   ['009124001', 'Aditya Pratama Putra', 'L', '7.1'],
   ['009124002', 'Aisyah Zahra Ramadhani', 'P', '7.1'],
@@ -287,6 +378,7 @@ export const DEFAULT_EXAM_DATA: ExamAppData = {
     ],
   },
   teachers: initialTeachers,
+  subjectTeachers: initialSubjectTeachers,
   committee: [
     {
       id: 'com_1',
@@ -393,6 +485,7 @@ export function createEmptyExamData(): ExamAppData {
   return {
     ...DEFAULT_EXAM_DATA,
     teachers: [],
+    subjectTeachers: [],
     committee: [],
     supervisors: [],
     rombels: DEFAULT_ROMBELS,

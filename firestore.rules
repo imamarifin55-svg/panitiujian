@@ -178,6 +178,27 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSubjectTeacher(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'teacherName', 'teacherNip',
+          'subject', 'classes', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'teacherId', 'teacherName', 'teacherNip',
+          'subject', 'classes', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && (!('teacherId' in data) || isValidStr(data.teacherId, 0, 128))
+        && isValidStr(data.teacherName, 1, 150)
+        && isValidStr(data.teacherNip, 0, 60)
+        && isValidStr(data.subject, 1, 150)
+        && isValidStringList(data.classes, 50)
+        && data.sortOrder is number && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidCommitteeMember(data) {
       return data.keys().hasAll([
           'id', 'ownerId', 'name', 'nip', 'rankOrPosition',
@@ -509,6 +530,38 @@ service cloud.firestore {
           ]);
 
         allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(teacherId) && isWorkspaceAuthorized(workspaceId);
+      }
+
+      // Subcollection: Subject Teacher Assignments
+      match /subjectTeachers/{assignmentId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(assignmentId) && isWorkspaceAuthorized(workspaceId);
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isWorkspaceAuthorized(workspaceId));
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(assignmentId)
+          && isValidSubjectTeacher(incoming())
+          && incoming().id == assignmentId
+          && incoming().ownerId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceAuthorized(workspaceId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(assignmentId)
+          && isValidSubjectTeacher(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().ownerId == workspaceId
+          && isWorkspaceAuthorized(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'teacherId', 'teacherName', 'teacherNip', 'subject', 'classes', 'sortOrder', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(assignmentId) && isWorkspaceAuthorized(workspaceId);
       }
 
       // Subcollection: Committee Members

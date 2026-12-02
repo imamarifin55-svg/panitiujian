@@ -27,6 +27,15 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
       ? 'bg-emerald-900 text-white'
       : 'bg-slate-900 text-white';
 
+  const roleAccentText =
+    themeColor === 'teal'
+      ? 'text-teal-950'
+      : themeColor === 'navy'
+      ? 'text-blue-950'
+      : themeColor === 'emerald'
+      ? 'text-emerald-950'
+      : 'text-slate-950';
+
   const dutyLookup = useMemo(() => {
     const map: Record<string, { totalSessions: number; roomNames: string[] }> = {};
     const roomMap: Record<string, string> = {};
@@ -211,32 +220,34 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
                         </div>
 
                         {/* Body Portrait B2 */}
-                        <div className="relative z-10 px-3 py-2 flex-1 flex flex-col items-center justify-center text-center gap-1.5 min-h-0">
+                        <div className="relative z-10 px-3 py-1.5 flex-1 flex flex-col items-center justify-center text-center gap-1 min-h-0">
                           {showPhotoBox && (
-                            <div className="w-[15mm] h-[20mm] border border-dashed border-slate-400 bg-slate-50/90 flex flex-col items-center justify-center text-[7.5px] text-slate-400 shrink-0 leading-tight">
+                            <div className="w-[14mm] h-[18.5mm] border border-dashed border-slate-400 bg-slate-50/90 flex flex-col items-center justify-center text-[7.5px] text-slate-400 shrink-0 leading-tight">
                               <span>Pas Foto</span>
                               <span>2 × 3</span>
                             </div>
                           )}
                           <div className="w-full space-y-1 min-w-0">
-                            <p className="font-bold text-[10.5px] leading-tight text-slate-900 line-clamp-2">
+                            <p className="font-bold text-[13px] leading-tight text-slate-900 line-clamp-2">
                               {sup.name}
                             </p>
-                            <p className="text-[8px] font-mono-nums text-slate-600 truncate">
+                            <p className="text-[8.5px] font-mono-nums text-slate-600 truncate">
                               NIP. {sup.nip || '-'}
                             </p>
                             {sup.subject && sup.subject !== '-' && (
-                              <p className="text-[7.8px] text-slate-700 truncate">
+                              <p className="text-[9px] text-slate-700 truncate">
                                 Mapel: {sup.subject}
                               </p>
                             )}
                             <div className="pt-0.5">
-                              <span className="inline-block px-2.5 py-1 rounded border border-slate-300 bg-slate-50/90 text-[8.5px] font-extrabold uppercase tracking-wide text-teal-950">
+                              <span
+                                className={`inline-block px-3 py-1 rounded border border-slate-300 bg-slate-50/90 text-[11px] font-extrabold uppercase tracking-wide leading-tight ${roleAccentText}`}
+                              >
                                 PENGAWAS RUANG
                               </span>
                             </div>
                             {showDutySummary && duty && duty.totalSessions > 0 && (
-                              <p className="text-[7.2px] text-slate-600 line-clamp-2 px-1 leading-tight">
+                              <p className="text-[7.5px] text-slate-600 line-clamp-2 px-1 leading-tight">
                                 {duty.totalSessions} sesi: {duty.roomNames.join(', ')}
                               </p>
                             )}
@@ -328,23 +339,23 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
                               <span>2 × 3</span>
                             </div>
                           )}
-                          <div className="flex-1 min-w-0 text-[8.5px] space-y-0.5 leading-tight">
+                          <div className="flex-1 min-w-0 text-[9px] space-y-0.5 leading-tight">
                             <div>
                               <p className="text-[7px] text-slate-500 uppercase">Nama Pengawas</p>
-                              <p className="font-bold text-[10px] leading-snug text-slate-900 truncate">
+                              <p className="font-bold text-[12.5px] leading-tight text-slate-900 truncate">
                                 {sup.name}
                               </p>
                             </div>
-                            <p className="text-[8px] font-mono-nums text-slate-700 truncate">
+                            <p className="text-[8.5px] font-mono-nums text-slate-700 truncate">
                               NIP: {sup.nip || '-'}
                               {sup.subject && sup.subject !== '-' ? ` · ${sup.subject}` : ''}
                             </p>
                             <div className="pt-1 border-t border-slate-200">
-                              <p className="font-bold text-[9px] uppercase text-teal-950">
+                              <p className={`font-bold text-[11.5px] uppercase ${roleAccentText}`}>
                                 PENGAWAS RUANG UJIAN
                               </p>
                               {showDutySummary && duty && duty.totalSessions > 0 && (
-                                <p className="text-[7.5px] text-slate-600 mt-0.5 truncate">
+                                <p className="text-[8px] text-slate-600 mt-0.5 truncate">
                                   Tugas ({duty.totalSessions} sesi): {duty.roomNames.join(', ')}
                                 </p>
                               )}
@@ -442,19 +453,21 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
                             </div>
                           )}
                           <div className="w-full space-y-0.5 min-w-0">
-                            <p className="font-bold text-[9.5px] leading-tight text-slate-900 line-clamp-2">
+                            <p className="font-bold text-[11.5px] leading-tight text-slate-900 line-clamp-2">
                               {sup.name}
                             </p>
-                            <p className="text-[7.2px] font-mono-nums text-slate-600 truncate">
+                            <p className="text-[7.8px] font-mono-nums text-slate-600 truncate">
                               NIP. {sup.nip || '-'}
                             </p>
                             <div className="pt-0.5">
-                              <span className="inline-block px-2 py-0.5 rounded border border-slate-300 bg-slate-50/90 text-[7.8px] font-extrabold uppercase tracking-wide text-teal-950">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded border border-slate-300 bg-slate-50/90 text-[10px] font-extrabold uppercase tracking-wide ${roleAccentText}`}
+                              >
                                 PENGAWAS RUANG
                               </span>
                             </div>
                             {showDutySummary && duty && duty.totalSessions > 0 && (
-                              <p className="text-[6.8px] text-slate-600 truncate px-1">
+                              <p className="text-[7px] text-slate-600 truncate px-1">
                                 {duty.totalSessions} sesi: {duty.roomNames.join(', ')}
                               </p>
                             )}
@@ -540,25 +553,25 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
                               <span>2 × 3 cm</span>
                             </div>
                           )}
-                          <div className="flex-1 min-w-0 text-[10.5px] space-y-1">
+                          <div className="flex-1 min-w-0 text-[11px] space-y-1">
                             <div>
                               <p className="text-[9px] text-slate-500 uppercase">Nama Pengawas</p>
-                              <p className="font-bold text-[11.5px] leading-snug text-slate-900">
+                              <p className="font-bold text-[14px] leading-snug text-slate-900">
                                 {sup.name}
                               </p>
                             </div>
                             <div className="grid grid-cols-1 gap-0.5">
-                              <p className="text-[9.5px] font-mono-nums text-slate-700">
+                              <p className="text-[10px] font-mono-nums text-slate-700">
                                 NIP: {sup.nip || '-'}
                               </p>
                             </div>
                             <div className="pt-1 border-t border-slate-200">
                               <p className="text-[9px] text-slate-500 uppercase">Status Tugas</p>
-                              <p className="font-bold text-[10.5px] uppercase text-teal-950">
+                              <p className={`font-bold text-[13px] uppercase ${roleAccentText}`}>
                                 PENGAWAS RUANG UJIAN
                               </p>
                               {showDutySummary && duty && duty.totalSessions > 0 && (
-                                <p className="text-[9px] text-slate-600 mt-0.5 truncate">
+                                <p className="text-[9.5px] text-slate-600 mt-0.5 truncate">
                                   Tugas ({duty.totalSessions} sesi): {duty.roomNames.join(', ')}
                                 </p>
                               )}

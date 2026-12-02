@@ -134,6 +134,69 @@
         "updatedAt"
       ]
     },
+    "SubjectTeacher": {
+      "title": "SubjectTeacher",
+      "description": "Subject teacher assignment mapping teacher name/NIP, taught subject, and assigned classes for automatic grade sheet population.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "teacherNip": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "classes": {
+          "type": "array",
+          "description": "Bounded list of rombel/class identifiers taught by this teacher for the subject (max 50)."
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "teacherName",
+        "teacherNip",
+        "subject",
+        "classes",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "CommitteeMember": {
       "title": "CommitteeMember",
       "description": "Exam committee personnel member belonging to a workspace.",
@@ -704,6 +767,10 @@
     "/workspaces/{workspaceId}/teachers/{teacherId}": {
       "schema": { "$ref": "#/entities/Teacher" },
       "description": "Master teacher directory subcollection."
+    },
+    "/workspaces/{workspaceId}/subjectTeachers/{assignmentId}": {
+      "schema": { "$ref": "#/entities/SubjectTeacher" },
+      "description": "Subject teacher per-class assignment subcollection."
     },
     "/workspaces/{workspaceId}/committee/{memberId}": {
       "schema": { "$ref": "#/entities/CommitteeMember" },

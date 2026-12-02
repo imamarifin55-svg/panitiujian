@@ -61,6 +61,15 @@ export interface Teacher {
   subject?: string;
 }
 
+export interface SubjectTeacherAssignment {
+  id: string;
+  teacherId?: string;
+  teacherName: string;
+  teacherNip: string;
+  subject: string;
+  classes: string[];
+}
+
 export interface CommitteeMember {
   id: string;
   name: string;
@@ -134,6 +143,7 @@ export interface ExamAppData {
   exam: ExamConfig;
   sk: SKContent;
   teachers?: Teacher[];
+  subjectTeachers?: SubjectTeacherAssignment[];
   committee: CommitteeMember[];
   supervisors: Supervisor[];
   rombels: string[];
@@ -153,6 +163,7 @@ export type NavSection =
   | 'overview'
   | 'setup'
   | 'teachers'
+  | 'subject-teachers'
   | 'committee'
   | 'supervisors'
   | 'rooms-students'

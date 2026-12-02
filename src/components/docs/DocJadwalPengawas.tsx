@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Printer, Wand2, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { ExamAppData, ExamScheduleItem } from '../../types/exam';
+import { ExamAppData, ExamRoom, ExamScheduleItem } from '../../types/exam';
 import { KopSurat } from '../KopSurat';
 import {
   addMinutesToTime,
@@ -20,7 +20,20 @@ type SupervisorScheduleRow =
   | { kind: 'exam'; item: ExamScheduleItem }
   | { kind: 'break'; id: string; startTime: string; endTime: string };
 
+function formatRoomHeaderLabel(room: ExamRoom, index: number, shortMode: boolean): string {
+  if (!shortMode) return room.name;
+  const numMatch = room.name.match(/\d+/) ?? room.code.match(/\d+/);
+  if (numMatch) {
+    return `R.${numMatch[0]}`;
+  }
+  const cleanCode = room.code.trim();
+  if (cleanCode && cleanCode.length <= 5) return cleanCode;
+  return `R.${String(index + 1).padStart(2, '0')}`;
+}
+
 export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUpdate }) => {
+  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>('landscape');
+  const [shortRoomLabel, setShortRoomLabel] = useState(true);
   const [showBreak, setShowBreak] = useState(true);
   const sortedSchedules = useMemo(() => sortSchedules(data.schedules), [data.schedules]);
   const conflicts = useMemo(
@@ -103,7 +116,28 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
     }));
   };
 
-  const paperClass = data.exam.paperSize === 'F4' ? 'paper-sheet paper-sheet-f4' : 'paper-sheet';
+  const isLandscape = orientation === 'landscape';
+  const isF4 = data.exam.paperSize === 'F4';
+  const paperClass = isLandscape
+    ? isF4
+      ? 'paper-sheet-landscape max-w-[330mm]'
+      : 'paper-sheet-landscape'
+    : isF4
+    ? 'paper-sheet paper-sheet-f4'
+    : 'paper-sheet';
+
+  const printPageCss = isLandscape
+    ? `@page { size: ${isF4 ? '330mm 215mm' : 'A4 landscape'}; margin: 8mm 10mm; }`
+    : `@page { size: ${isF4 ? '215mm 330mm' : 'A4 portrait'}; margin: 10mm 11mm; }`;
+
+  const manyRooms = data.rooms.length > 8;
+  const compactTableText = isLandscape
+    ? manyRooms
+      ? 'text-[9.5px]'
+      : 'text-[10px]'
+    : manyRooms
+    ? 'text-[8.5px]'
+    : 'text-[9.5px]';
 
   const chairPerson =
     data.committee.find((c) => c.role.toLowerCase().includes('ketua')) ?? data.committee[1];
@@ -114,10 +148,27 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
         <div>
           <h1 className="text-base font-bold text-slate-900">6. Jadwal Pengawas Ruang Ujian</h1>
           <p className="text-xs text-slate-500">
-            Pilih kode pengawas langsung pada tabel atau gunakan tombol pembagian otomatis anti-bentrok.
+            Tata letak dipadatkan agar muat 1 halaman penuh tanpa terpotong. Pilih orientasi kertas atau singkat label ruang sesuai kebutuhan.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <select
+            value={orientation}
+            onChange={(e) => setOrientation(e.target.value as 'landscape' | 'portrait')}
+            className="px-3 py-2 text-xs font-medium border border-blue-300 bg-blue-50/50 text-blue-950 rounded-lg"
+          >
+            <option value="landscape">Kertas Landscape · 1 Halaman (Disarankan)</option>
+            <option value="portrait">Kertas Portrait · 1 Halaman Padat</option>
+          </select>
+          <label className="inline-flex items-center gap-2 text-xs text-slate-700 px-3 py-2 border border-slate-200 rounded-lg cursor-pointer">
+            <input
+              type="checkbox"
+              checked={shortRoomLabel}
+              onChange={(e) => setShortRoomLabel(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            Singkat Ruang (R.01)
+          </label>
           <label className="inline-flex items-center gap-2 text-xs text-slate-700 px-3 py-2 border border-slate-200 rounded-lg cursor-pointer">
             <input
               type="checkbox"
@@ -125,19 +176,19 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
               onChange={(e) => setShowBreak(e.target.checked)}
               className="rounded border-slate-300"
             />
-            Waktu Istirahat (30 Menit)
+            Istirahat
           </label>
           <button
             type="button"
             onClick={handleAutoAssign}
-            className="px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 border border-slate-300 rounded-lg hover:bg-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Wand2 className="w-3.5 h-3.5" /> Bagi Pengawas Otomatis
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="px-4 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 inline-flex items-center gap-1.5 whitespace-nowrap"
+            className="px-4 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" /> Cetak / PDF
           </button>
@@ -170,35 +221,49 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
       </div>
 
       <div className="overflow-x-auto pb-4">
-        <div className={`${paperClass} font-doc border border-slate-200 shadow-sm p-8 sm:p-10 text-[11px]`}>
-          <KopSurat school={data.school} />
+        <div
+          className={`${paperClass} font-doc border border-slate-200 shadow-sm ${
+            isLandscape ? 'p-5 sm:p-6 text-[10px]' : 'p-5 sm:p-7 text-[10px]'
+          }`}
+        >
+          <KopSurat school={data.school} compact />
 
-          <div className="text-center mt-3 mb-5">
-            <h2 className="font-bold uppercase text-[13.5px]">
+          <div className="text-center mt-2 mb-3">
+            <h2 className="font-bold uppercase text-[12.5px]">
               JADWAL PENGAWAS RUANG {data.exam.examTitle}
             </h2>
-            <p className="font-bold uppercase text-[12px]">
+            <p className="font-bold uppercase text-[11px]">
               {data.school.schoolName} TAHUN PELAJARAN {data.exam.academicYear}
             </p>
           </div>
 
-          <table className="w-full border-collapse border border-black text-[10.5px]">
+          <table className={`w-full border-collapse border-2 border-black ${compactTableText}`}>
             <thead>
               <tr className="bg-slate-100">
-                <th className="border border-black py-1.5 px-2 text-left w-36" rowSpan={2}>
+                <th
+                  className={`border border-black border-b-2 border-b-black py-1 px-1.5 text-left ${
+                    isLandscape ? 'w-28' : 'w-24'
+                  }`}
+                  rowSpan={2}
+                >
                   Hari / Tanggal
                 </th>
-                <th className="border border-black py-1.5 px-1.5 text-center w-12" rowSpan={2}>
+                <th className="border border-black border-b-2 border-b-black py-1 px-1 text-center w-8" rowSpan={2}>
                   Jam
                 </th>
-                <th className="border border-black py-1.5 px-2 text-center w-24" rowSpan={2}>
+                <th
+                  className={`border border-black border-b-2 border-b-black py-1 px-1 text-center ${
+                    isLandscape ? 'w-20' : 'w-[68px]'
+                  }`}
+                  rowSpan={2}
+                >
                   Waktu
                 </th>
-                <th className="border border-black py-1.5 px-2 text-left" rowSpan={2}>
+                <th className="border border-black border-b-2 border-b-black py-1 px-1.5 text-left" rowSpan={2}>
                   Mata Pelajaran
                 </th>
                 <th
-                  className="border border-black py-1 px-2 text-center"
+                  className="border border-black py-0.5 px-1 text-center"
                   colSpan={Math.max(1, data.rooms.length)}
                 >
                   Kode Pengawas per Ruang Ujian
@@ -206,11 +271,21 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
               </tr>
               <tr className="bg-slate-100">
                 {data.rooms.length === 0 ? (
-                  <th className="border border-black py-1 px-2 text-center">-</th>
+                  <th className="border border-black border-b-2 border-b-black py-0.5 px-1 text-center">-</th>
                 ) : (
-                  data.rooms.map((r) => (
-                    <th key={r.id} className="border border-black py-1 px-1.5 text-center min-w-[54px]">
-                      {r.name}
+                  data.rooms.map((r, idx) => (
+                    <th
+                      key={r.id}
+                      title={r.name}
+                      className={`border border-black border-b-2 border-b-black py-0.5 px-0.5 text-center whitespace-nowrap ${
+                        shortRoomLabel
+                          ? isLandscape
+                            ? 'min-w-[26px]'
+                            : 'min-w-[22px]'
+                          : 'min-w-[44px]'
+                      }`}
+                    >
+                      {formatRoomHeaderLabel(r, idx, shortRoomLabel)}
                     </th>
                   ))
                 )}
@@ -227,30 +302,37 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
                   </td>
                 </tr>
               ) : (
-                groupedByDate.map((group) =>
+                groupedByDate.map((group, gIdx) =>
                   group.rows.map((row, rIdx) => {
+                    const dayDividerClass =
+                      gIdx > 0 && rIdx === 0 ? 'border-t-[2.5px] border-t-black' : '';
+
                     if (row.kind === 'break') {
                       return (
                         <tr key={row.id} className="bg-slate-100/80">
                           {rIdx === 0 && (
                             <td
                               rowSpan={group.rows.length}
-                              className="border border-black py-1.5 px-2 font-medium align-middle"
+                              className={`border border-black ${dayDividerClass} py-1 px-1.5 font-medium align-middle leading-tight`}
                             >
                               {formatDateIndo(group.date, true)}
                             </td>
                           )}
-                          <td className="border border-black py-1 px-1.5 text-center text-slate-600">
+                          <td
+                            className={`border border-black ${dayDividerClass} py-0.5 px-1 text-center text-slate-600`}
+                          >
                             -
                           </td>
-                          <td className="border border-black py-1 px-2 text-center font-mono-nums whitespace-nowrap font-semibold">
+                          <td
+                            className={`border border-black ${dayDividerClass} py-0.5 px-1 text-center font-mono-nums whitespace-nowrap font-semibold`}
+                          >
                             {row.startTime}–{row.endTime}
                           </td>
                           <td
                             colSpan={1 + Math.max(1, data.rooms.length)}
-                            className="border border-black py-1 px-2 text-center font-bold italic uppercase tracking-wider text-[10px]"
+                            className={`border border-black ${dayDividerClass} py-0.5 px-1.5 text-center font-bold italic uppercase tracking-wider text-[9px]`}
                           >
-                            ISTIRAHAT (30 Menit)
+                            ISTIRAHAT
                           </td>
                         </tr>
                       );
@@ -262,18 +344,26 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
                         {rIdx === 0 && (
                           <td
                             rowSpan={group.rows.length}
-                            className="border border-black py-1.5 px-2 font-medium align-middle"
+                            className={`border border-black ${dayDividerClass} py-1 px-1.5 font-medium align-middle leading-tight`}
                           >
                             {formatDateIndo(group.date, true)}
                           </td>
                         )}
-                        <td className="border border-black py-1.5 px-1.5 text-center">
+                        <td
+                          className={`border border-black ${dayDividerClass} py-1 px-1 text-center`}
+                        >
                           {sch.session}
                         </td>
-                        <td className="border border-black py-1.5 px-2 text-center font-mono-nums whitespace-nowrap">
+                        <td
+                          className={`border border-black ${dayDividerClass} py-1 px-1 text-center font-mono-nums whitespace-nowrap`}
+                        >
                           {sch.startTime}–{sch.endTime}
                         </td>
-                        <td className="border border-black py-1.5 px-2">{sch.subject}</td>
+                        <td
+                          className={`border border-black ${dayDividerClass} py-1 px-1.5 leading-tight`}
+                        >
+                          {sch.subject}
+                        </td>
                         {data.rooms.map((room) => {
                           const key = getAssignmentKey(sch.id, room.id);
                           const supId = data.supervisorAssignments[key] ?? '';
@@ -283,7 +373,7 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
                           return (
                             <td
                               key={room.id}
-                              className={`border border-black p-1 text-center font-mono-nums ${
+                              className={`border border-black ${dayDividerClass} px-0.5 py-0.5 text-center font-mono-nums ${
                                 hasConflict ? 'bg-rose-100 text-rose-900' : ''
                               }`}
                             >
@@ -291,7 +381,7 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
                               <select
                                 value={supId}
                                 onChange={(e) => handleAssignCell(sch.id, room.id, e.target.value)}
-                                className="no-print w-full text-center text-[11px] font-semibold bg-transparent focus:outline-none cursor-pointer"
+                                className="no-print w-full text-center text-[10px] font-semibold bg-transparent focus:outline-none cursor-pointer"
                                 aria-label={`Pengawas ${room.name} ${sch.subject}`}
                               >
                                 <option value="">-</option>
@@ -301,7 +391,7 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
                                   </option>
                                 ))}
                               </select>
-                              <span className="hidden print:inline font-bold text-[11px]">
+                              <span className="hidden print:inline font-bold">
                                 {sup ? sup.code : '-'}
                               </span>
                             </td>
@@ -316,25 +406,35 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
           </table>
 
           {/* Legend: Daftar Kode Pengawas */}
-          <div className="mt-5 print-avoid-break">
-            <p className="font-bold uppercase text-[11px] mb-1.5">
-              KETERANGAN KODE PENGAWAS RUANG:
+          <div className="mt-3 print-avoid-break">
+            <p className="font-bold uppercase text-[9.5px] mb-1">
+              KETERANGAN KODE PENGAWAS RUANG{shortRoomLabel ? ' (R = RUANG UJIAN)' : ''}:
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-1 text-[10px] border border-black p-3">
+            <div
+              className={`grid gap-x-3 gap-y-0.5 text-[9px] border border-black p-2 ${
+                isLandscape
+                  ? 'grid-cols-2 sm:grid-cols-4 print:grid-cols-4'
+                  : 'grid-cols-2 sm:grid-cols-3 print:grid-cols-3'
+              }`}
+            >
               {data.supervisors.map((sup) => (
-                <div key={sup.id} className="flex gap-1.5">
-                  <span className="font-mono-nums font-bold w-6 shrink-0">{sup.code}.</span>
+                <div key={sup.id} className="flex gap-1 min-w-0">
+                  <span className="font-mono-nums font-bold w-5 shrink-0">{sup.code}.</span>
                   <span className="truncate">{sup.name}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="mt-8 grid grid-cols-2 gap-8 text-[11px] print-avoid-break">
+          <div
+            className={`${
+              isLandscape ? 'mt-3' : 'mt-5'
+            } grid grid-cols-2 gap-8 text-[10px] print-avoid-break`}
+          >
             <div>
               <p>Mengetahui,</p>
               <p className="font-semibold">Kepala Sekolah,</p>
-              <div className="h-14" />
+              <div className={isLandscape ? 'h-9' : 'h-12'} />
               <p className="font-bold underline">{data.school.principalName}</p>
               <p>NIP. {data.school.principalNip}</p>
             </div>
@@ -343,13 +443,15 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
                 {data.school.city}, {formatDateIndo(data.exam.skDate)}
               </p>
               <p className="font-semibold">Ketua Panitia,</p>
-              <div className="h-14" />
+              <div className={isLandscape ? 'h-9' : 'h-12'} />
               <p className="font-bold underline">{chairPerson?.name || '..............................'}</p>
               <p>NIP. {chairPerson?.nip || '..............................'}</p>
             </div>
           </div>
         </div>
       </div>
+
+      <style media="print">{printPageCss}</style>
     </div>
   );
 };

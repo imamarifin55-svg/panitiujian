@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Printer, Download, Save, Check } from 'lucide-react';
+import { Printer, Download, Save, Check, BookOpen } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { ExamAppData } from '../../types/exam';
+import { ExamAppData, NavSection, SubjectTeacherAssignment } from '../../types/exam';
 import { KopSurat } from '../KopSurat';
 import { formatDateIndo, sortSchedules } from '../../utils/formatters';
 
@@ -9,26 +9,63 @@ interface DocDaftarNilaiProps {
   data: ExamAppData;
   onUpdate: (updater: (prev: ExamAppData) => ExamAppData) => void;
   onSave: () => void;
+  onNavigate?: (section: NavSection) => void;
 }
 
-export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, onSave }) => {
+function findSubjectTeacher(
+  assignments: SubjectTeacherAssignment[],
+  subject: string,
+  rombel?: string
+): SubjectTeacherAssignment | undefined {
+  const targetSubj = subject.trim().toLowerCase();
+  if (!targetSubj) return undefined;
+  const matchingSubject = assignments.filter(
+    (a) => a.subject.trim().toLowerCase() === targetSubj
+  );
+  if (matchingSubject.length === 0) return undefined;
+
+  if (rombel) {
+    const targetClass = rombel.trim().toLowerCase();
+    const exactMatch = matchingSubject.find((a) =>
+      a.classes.some((c) => c.trim().toLowerCase() === targetClass)
+    );
+    if (exactMatch) return exactMatch;
+  }
+
+  return matchingSubject.find((a) => a.classes.length === 0);
+}
+
+export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
+  data,
+  onUpdate,
+  onSave,
+  onNavigate,
+}) => {
   const sortedSchedules = useMemo(() => sortSchedules(data.schedules), [data.schedules]);
+
+  const subjects = useMemo(() => {
+    const set = new Set<string>();
+    sortedSchedules.forEach((s) => {
+      if (s.subject) set.add(s.subject);
+    });
+    return Array.from(set);
+  }, [sortedSchedules]);
+
   const [groupBy, setGroupBy] = useState<'rombel' | 'room'>('rombel');
   const [selectedRombel, setSelectedRombel] = useState<string>('ALL');
   const [selectedRoomId, setSelectedRoomId] = useState<string>('ALL');
   const [selectedSubject, setSelectedSubject] = useState<string>(
-    sortedSchedules[0]?.subject ?? 'Matematika'
+    sortedSchedules[0]?.subject ?? 'ALL'
   );
   const [teacherName, setTeacherName] = useState<string>('');
   const [teacherNip, setTeacherNip] = useState<string>('');
-  const [kktp, setKktp] = useState<number>(75);
   const [savedFeedback, setSavedFeedback] = useState(false);
 
   const gradesMap = data.grades ?? {};
-  const gradeKey = (studentId: string) => `${selectedSubject}__${studentId}`;
+  const gradeKey = (subject: string, studentId: string) => `${subject}__${studentId}`;
 
-  const handleScoreChange = (studentId: string, value: string) => {
-    const key = gradeKey(studentId);
+  const handleScoreChange = (subject: string, studentId: string, value: string) => {
+    const key = gradeKey(subject, studentId);
     onUpdate((prev) => ({
       ...prev,
       grades: {
@@ -44,15 +81,27 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
     setTimeout(() => setSavedFeedback(false), 2500);
   };
 
-  const subjects = useMemo(() => {
-    const set = new Set<string>();
-    sortedSchedules.forEach((s) => {
-      if (s.subject) set.add(s.subject);
-    });
-    return Array.from(set);
-  }, [sortedSchedules]);
+  const effectiveSubject =
+    selectedSubject === 'ALL' || subjects.includes(selectedSubject)
+      ? selectedSubject
+      : subjects[0] ?? 'ALL';
 
-  const activeSchedule = sortedSchedules.find((s) => s.subject === selectedSubject);
+  const targetSubjects = useMemo(() => {
+    if (effectiveSubject === 'ALL') {
+      return subjects.length > 0 ? subjects : ['Mata Pelajaran'];
+    }
+    return [effectiveSubject];
+  }, [effectiveSubject, subjects]);
+
+  const scheduleBySubject = useMemo(() => {
+    const map: Record<string, (typeof sortedSchedules)[number]> = {};
+    sortedSchedules.forEach((s) => {
+      if (s.subject && !map[s.subject]) {
+        map[s.subject] = s;
+      }
+    });
+    return map;
+  }, [sortedSchedules]);
 
   const sheets = useMemo(() => {
     if (groupBy === 'rombel') {
@@ -60,46 +109,78 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
         selectedRombel === 'ALL'
           ? data.rombels
           : data.rombels.filter((r) => r === selectedRombel);
-      return targetRombels.map((rb) => ({
-        key: rb,
-        titleLabel: `Kelas / Rombel`,
-        titleValue: rb,
-        students: data.students
+      return targetRombels.flatMap((rb) => {
+        const students = data.students
           .filter((s) => s.className === rb)
-          .sort((a, b) => a.name.localeCompare(b.name)),
-      }));
+          .sort((a, b) => a.name.localeCompare(b.name));
+        return targetSubjects.map((subj) => ({
+          key: `${rb}__${subj}`,
+          shortKey: `${rb}_${subj}`,
+          subject: subj,
+          rombel: rb,
+          scheduleDate: scheduleBySubject[subj]?.date ?? data.exam.startDate,
+          titleLabel: 'Kelas / Rombel',
+          titleValue: rb,
+          students,
+        }));
+      });
     }
     const targetRooms =
       selectedRoomId === 'ALL'
         ? data.rooms
         : data.rooms.filter((r) => r.id === selectedRoomId);
-    return targetRooms.map((room) => ({
-      key: room.id,
-      titleLabel: `Ruang Ujian`,
-      titleValue: `${room.name} (${room.location})`,
-      students: data.students
+    return targetRooms.flatMap((room) => {
+      const students = data.students
         .filter((s) => s.roomId === room.id)
-        .sort((a, b) => a.seatNumber - b.seatNumber),
-    }));
-  }, [groupBy, selectedRombel, selectedRoomId, data.rombels, data.rooms, data.students]);
+        .sort((a, b) => a.seatNumber - b.seatNumber);
+      const uniqueClasses = Array.from(
+        new Set(students.map((s) => s.className).filter(Boolean))
+      );
+      const roomRombel =
+        uniqueClasses.length === 1
+          ? uniqueClasses[0]
+          : data.rombels.find((rb) =>
+              room.location.toLowerCase().includes(rb.toLowerCase())
+            );
+      return targetSubjects.map((subj) => ({
+        key: `${room.id}__${subj}`,
+        shortKey: `${room.code || room.name}_${subj}`,
+        subject: subj,
+        rombel: roomRombel,
+        scheduleDate: scheduleBySubject[subj]?.date ?? data.exam.startDate,
+        titleLabel: 'Ruang Ujian',
+        titleValue: `${room.name} (${room.location})`,
+        students,
+      }));
+    });
+  }, [
+    groupBy,
+    selectedRombel,
+    selectedRoomId,
+    targetSubjects,
+    scheduleBySubject,
+    data.rombels,
+    data.rooms,
+    data.students,
+    data.exam.startDate,
+  ]);
 
   const handleExportExcel = () => {
     const wb = XLSX.utils.book_new();
-    sheets.forEach((sheet) => {
-      const rows = sheet.students.map((stu, idx) => {
-        const raw = gradesMap[gradeKey(stu.id)] ?? '';
+    const usedNames = new Set<string>();
+    sheets.forEach((sheet, idx) => {
+      const rows = sheet.students.map((stu, stuIdx) => {
+        const raw = gradesMap[gradeKey(sheet.subject, stu.id)] ?? '';
         const num = raw !== '' && !isNaN(Number(raw)) ? Number(raw) : '';
-        const ket =
-          num === '' ? '' : num >= kktp ? 'Tuntas' : 'Belum Tuntas';
         return {
-          No: idx + 1,
+          No: stuIdx + 1,
           'No. Peserta': stu.participantNumber || '-',
           NISN: stu.nisn,
           'Nama Peserta Didik': stu.name,
           Rombel: stu.className,
           'L/P': stu.gender,
           Nilai: num,
-          Keterangan: ket,
+          Keterangan: '',
         };
       });
       const ws = XLSX.utils.json_to_sheet(rows);
@@ -113,13 +194,22 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
         { wch: 10 },
         { wch: 16 },
       ];
-      const safeName = sheet.key.replace(/[\\/?*[\]:]/g, '-').slice(0, 28) || 'DaftarNilai';
+      let baseName =
+        sheet.shortKey.replace(/[\\/?*[\]:]/g, '-').slice(0, 27) || `Nilai_${idx + 1}`;
+      let safeName = baseName;
+      let suffix = 2;
+      while (usedNames.has(safeName)) {
+        const suffixStr = `_${suffix++}`;
+        safeName = `${baseName.slice(0, 31 - suffixStr.length)}${suffixStr}`;
+      }
+      usedNames.add(safeName);
       XLSX.utils.book_append_sheet(wb, ws, safeName);
     });
-    XLSX.writeFile(
-      wb,
-      `Daftar_Nilai_${selectedSubject.replace(/\s+/g, '_')}.xlsx`
-    );
+    const fileLabel =
+      effectiveSubject === 'ALL'
+        ? 'Semua_Mapel'
+        : effectiveSubject.replace(/\s+/g, '_');
+    XLSX.writeFile(wb, `Daftar_Nilai_${fileLabel}.xlsx`);
   };
 
   const paperClass = data.exam.paperSize === 'F4' ? 'paper-sheet paper-sheet-f4' : 'paper-sheet';
@@ -132,14 +222,23 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
           <div>
             <h1 className="text-base font-bold text-slate-900">10. Daftar Nilai Siswa</h1>
             <p className="text-xs text-slate-500">
-              Cetak per Rombel (7.1–9.4) atau per Ruang Ujian. Nilai dapat langsung diketik di tabel atau dicetak kosong.
+              Cetak per Rombel (7.1–9.4) atau per Ruang Ujian, termasuk opsi Semua Mapel. Nilai dapat langsung diketik di tabel atau dicetak kosong.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('subject-teachers')}
+                className="px-3.5 py-2 text-xs font-medium text-[#0A2E73] bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" /> Atur Guru Mapel ({data.subjectTeachers?.length ?? 0})
+              </button>
+            )}
             <button
               type="button"
               onClick={handleManualSave}
-              className="px-3.5 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               {savedFeedback ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
               {savedFeedback ? 'Nilai Tersimpan' : 'Simpan Nilai'}
@@ -147,14 +246,14 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
             <button
               type="button"
               onClick={handleExportExcel}
-              className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" /> Ekspor Excel (.xlsx)
             </button>
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-4 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-4 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" /> Cetak / PDF
             </button>
@@ -210,54 +309,43 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
           <div>
             <label className="block text-[11px] font-medium text-slate-600 mb-1">Mata Pelajaran</label>
             <select
-              value={subjects.includes(selectedSubject) ? selectedSubject : '__CUSTOM__'}
-              onChange={(e) => {
-                if (e.target.value !== '__CUSTOM__') setSelectedSubject(e.target.value);
-              }}
+              value={effectiveSubject}
+              onChange={(e) => setSelectedSubject(e.target.value)}
               className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
             >
+              <option value="ALL">Semua Mapel ({subjects.length})</option>
               {subjects.map((sub) => (
                 <option key={sub} value={sub}>
                   {sub}
                 </option>
               ))}
-              <option value="__CUSTOM__">Ketik Manual...</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Guru Mata Pelajaran</label>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              Guru Mapel (Opsional / Timpa Otomatis)
+            </label>
             <input
               type="text"
               value={teacherName}
               onChange={(e) => setTeacherName(e.target.value)}
-              placeholder="Nama Guru Mapel (opsional)"
+              placeholder="Otomatis dari menu Guru Mapel"
               className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="block text-[11px] font-medium text-slate-600 mb-1">NIP Guru</label>
-              <input
-                type="text"
-                value={teacherNip}
-                onChange={(e) => setTeacherNip(e.target.value)}
-                placeholder="NIP (opsional)"
-                className="w-full px-2 py-1.5 text-xs font-mono-nums border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-medium text-slate-600 mb-1">KKTP / KKM</label>
-              <input
-                type="number"
-                min={0}
-                max={100}
-                value={kktp}
-                onChange={(e) => setKktp(Number(e.target.value) || 75)}
-                className="w-full px-2 py-1.5 text-xs font-mono-nums border border-slate-300 rounded-lg"
-              />
-            </div>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+              NIP Guru (Opsional / Timpa)
+            </label>
+            <input
+              type="text"
+              value={teacherNip}
+              onChange={(e) => setTeacherNip(e.target.value)}
+              placeholder="Otomatis dari menu Guru Mapel"
+              className="w-full px-2.5 py-1.5 text-xs font-mono-nums border border-slate-300 rounded-lg"
+            />
           </div>
         </div>
       </div>
@@ -270,8 +358,18 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
           </div>
         ) : (
           sheets.map((sheet, sIdx) => {
+            const matchedSubjectTeacher = findSubjectTeacher(
+              data.subjectTeachers ?? [],
+              sheet.subject,
+              sheet.rombel
+            );
+            const resolvedTeacherName =
+              teacherName.trim() || matchedSubjectTeacher?.teacherName || '';
+            const resolvedTeacherNip =
+              teacherNip.trim() || matchedSubjectTeacher?.teacherNip || '';
+
             const numericScores = sheet.students
-              .map((st) => gradesMap[gradeKey(st.id)])
+              .map((st) => gradesMap[gradeKey(sheet.subject, st.id)])
               .filter((v) => v !== undefined && v !== '' && !isNaN(Number(v)))
               .map(Number);
 
@@ -316,14 +414,12 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
                   <div className="flex">
                     <span className="w-32 shrink-0">Mata Pelajaran</span>
                     <span>
-                      : <strong>{selectedSubject}</strong>
+                      : <strong>{sheet.subject}</strong>
                     </span>
                   </div>
                   <div className="flex">
-                    <span className="w-32 shrink-0">Tanggal Ujian / KKTP</span>
-                    <span>
-                      : {activeSchedule ? formatDateIndo(activeSchedule.date) : formatDateIndo(data.exam.startDate)} · KKTP: {kktp}
-                    </span>
+                    <span className="w-32 shrink-0">Tanggal Ujian</span>
+                    <span>: {formatDateIndo(sheet.scheduleDate)}</span>
                   </div>
                 </div>
 
@@ -350,15 +446,7 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
                       </tr>
                     ) : (
                       sheet.students.map((stu, idx) => {
-                        const rawScore = gradesMap[gradeKey(stu.id)] ?? '';
-                        const numScore =
-                          rawScore !== '' && !isNaN(Number(rawScore)) ? Number(rawScore) : null;
-                        const statusText =
-                          numScore === null
-                            ? ''
-                            : numScore >= kktp
-                            ? 'Tuntas'
-                            : 'Remedial';
+                        const rawScore = gradesMap[gradeKey(sheet.subject, stu.id)] ?? '';
 
                         return (
                           <tr key={stu.id}>
@@ -386,18 +474,16 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
                                 min={0}
                                 max={100}
                                 value={rawScore}
-                                onChange={(e) => handleScoreChange(stu.id, e.target.value)}
+                                onChange={(e) => handleScoreChange(sheet.subject, stu.id, e.target.value)}
                                 placeholder=""
                                 className="no-print w-full text-center text-[11px] bg-transparent focus:outline-none focus:bg-blue-50 rounded"
-                                aria-label={`Nilai ${stu.name}`}
+                                aria-label={`Nilai ${stu.name} ${sheet.subject}`}
                               />
                               <span className="hidden print:inline font-semibold">
                                 {rawScore}
                               </span>
                             </td>
-                            <td className="border border-black py-1.5 px-2 text-center text-[10px]">
-                              {statusText}
-                            </td>
+                            <td className="border border-black py-1.5 px-2 text-center text-[10px]" />
                           </tr>
                         );
                       })
@@ -443,9 +529,15 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({ data, onUpdate, 
                     <p className="font-semibold">Guru Mata Pelajaran,</p>
                     <div className="h-14" />
                     <p className="font-bold underline">
-                      {teacherName || '................................................'}
+                      {resolvedTeacherName || '................................................'}
                     </p>
-                    <p>NIP. {teacherNip || '..........................................'}</p>
+                    <p>
+                      NIP.{' '}
+                      {resolvedTeacherNip ||
+                        (resolvedTeacherName
+                          ? '-'
+                          : '..........................................')}
+                    </p>
                   </div>
                 </div>
               </div>

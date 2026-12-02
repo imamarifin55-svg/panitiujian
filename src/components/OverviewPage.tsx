@@ -98,6 +98,12 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       target: 'teachers' as NavSection,
     },
     {
+      label: 'Guru Mata Pelajaran & Kelas',
+      detail: `${data.subjectTeachers?.length ?? 0} pembagian guru mapel (otomatis mengisi Daftar Nilai)`,
+      ready: (data.subjectTeachers?.length ?? 0) > 0,
+      target: 'subject-teachers' as NavSection,
+    },
+    {
       label: 'Susunan Panitia Ujian',
       detail: `${data.committee.length} personel terdaftar`,
       ready: data.committee.length > 0,
@@ -213,7 +219,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       id: 'doc-daftar-nilai',
       number: '10',
       title: 'Daftar Nilai Siswa',
-      desc: 'Lembar daftar nilai ujian per rombel (7.1–9.4) atau per ruang dengan kolom nilai, KKTP, rata-rata, dan ekspor Excel.',
+      desc: 'Lembar daftar nilai ujian per rombel (7.1–9.4) atau per ruang untuk satu maupun semua mata pelajaran, lengkap dengan rata-rata dan ekspor Excel.',
       icon: FileSpreadsheet,
       meta: `${data.rombels?.length ?? 12} Rombel · ${data.students.length} Siswa`,
     },

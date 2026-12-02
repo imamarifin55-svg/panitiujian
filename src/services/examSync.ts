@@ -27,12 +27,14 @@ import {
   SchoolConfig,
   SKContent,
   Student,
+  SubjectTeacherAssignment,
   Supervisor,
   Teacher,
 } from '../types/exam';
 
 export type SubcollectionName =
   | 'teachers'
+  | 'subjectTeachers'
   | 'committee'
   | 'supervisors'
   | 'rooms'
@@ -75,6 +77,7 @@ const EXAM_TYPE_PRESETS: ReadonlySet<ExamTypePreset> = new Set([
 export function createEmptyExistingIdsMap(): ExistingIdsMap {
   return {
     teachers: new Set(),
+    subjectTeachers: new Set(),
     committee: new Set(),
     supervisors: new Set(),
     rooms: new Set(),
@@ -271,6 +274,24 @@ function buildTeacherPayload(uid: string, item: Teacher, idx: number) {
   };
 }
 
+function buildSubjectTeacherPayload(
+  uid: string,
+  item: SubjectTeacherAssignment,
+  idx: number
+) {
+  const id = sanitizeId(item.id, 'subt', idx);
+  return {
+    id,
+    ownerId: uid,
+    teacherId: item.teacherId ? sanitizeId(item.teacherId, 'tch', 0) : '',
+    teacherName: clampRequiredStr(item.teacherName, 150, 'Guru Mata Pelajaran'),
+    teacherNip: clampStr(item.teacherNip, 60, '-'),
+    subject: clampRequiredStr(item.subject, 150, 'Mata Pelajaran'),
+    classes: clampStringList(item.classes ?? [], 50, 40),
+    sortOrder: idx,
+  };
+}
+
 function buildCommitteePayload(uid: string, item: CommitteeMember, idx: number) {
   const id = sanitizeId(item.id, 'com', idx);
   return {
@@ -400,9 +421,20 @@ export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
     };
   });
 
-  const teachers = (data.teachers ?? []).map((t, idx) => ({
-    ...t,
-    id: sanitizeId(t.id, 'tch', idx),
+  const teacherIdMap = new Map<string, string>();
+  const teachers = (data.teachers ?? []).map((t, idx) => {
+    const cleanId = sanitizeId(t.id, 'tch', idx);
+    teacherIdMap.set(t.id, cleanId);
+    return { ...t, id: cleanId };
+  });
+
+  const subjectTeachers = (data.subjectTeachers ?? []).map((st, idx) => ({
+    ...st,
+    id: sanitizeId(st.id, 'subt', idx),
+    ...(st.teacherId
+      ? { teacherId: teacherIdMap.get(st.teacherId) ?? sanitizeId(st.teacherId, 'tch', 0) }
+      : {}),
+    classes: clampStringList(st.classes ?? [], 50, 40),
   }));
 
   const committee = (data.committee ?? []).map((c, idx) => ({
@@ -436,6 +468,7 @@ export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
       40
     ),
     teachers,
+    subjectTeachers,
     committee,
     supervisors,
     rooms,
@@ -453,6 +486,9 @@ export function computeExamDataFingerprint(uid: string, data: ExamAppData): stri
   return JSON.stringify({
     workspace: buildWorkspacePayload(uid, norm),
     teachers: (norm.teachers ?? []).map((t, i) => buildTeacherPayload(uid, t, i)),
+    subjectTeachers: (norm.subjectTeachers ?? []).map((st, i) =>
+      buildSubjectTeacherPayload(uid, st, i)
+    ),
     committee: norm.committee.map((c, i) => buildCommitteePayload(uid, c, i)),
     supervisors: norm.supervisors.map((s, i) => buildSupervisorPayload(uid, s, i)),
     rooms: norm.rooms.map((r, i) => buildRoomPayload(uid, r, i)),
@@ -489,6 +525,15 @@ function collectSeedSubcollectionActions(
     const payload = buildTeacherPayload(uid, item, idx);
     seededIds.teachers.add(payload.id);
     const ref = doc(db, 'workspaces', uid, 'teachers', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
+
+  (norm.subjectTeachers ?? []).forEach((item, idx) => {
+    const payload = buildSubjectTeacherPayload(uid, item, idx);
+    seededIds.subjectTeachers.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'subjectTeachers', payload.id);
     actions.push((batch) =>
       batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
     );
@@ -554,6 +599,7 @@ function collectSeedSubcollectionActions(
 function hasAnySubcollectionItems(data: ExamAppData): boolean {
   return (
     (data.teachers?.length ?? 0) > 0 ||
+    (data.subjectTeachers?.length ?? 0) > 0 ||
     (data.committee?.length ?? 0) > 0 ||
     (data.supervisors?.length ?? 0) > 0 ||
     (data.rooms?.length ?? 0) > 0 ||
@@ -1092,6 +1138,15 @@ export async function syncExamDataToFirestore(
       buildTeacherPayload,
       actions
     ),
+    subjectTeachers: diffSubcollection(
+      uid,
+      'subjectTeachers',
+      norm.subjectTeachers ?? [],
+      prevNorm?.subjectTeachers ?? null,
+      existingIds.subjectTeachers,
+      buildSubjectTeacherPayload,
+      actions
+    ),
     committee: diffSubcollection(
       uid,
       'committee',
@@ -1169,6 +1224,17 @@ function mapTeacherDoc(d: DocumentData): Teacher {
       ? { rankOrPosition: d.rankOrPosition }
       : {}),
     ...(typeof d.subject === 'string' && d.subject ? { subject: d.subject } : {}),
+  };
+}
+
+function mapSubjectTeacherDoc(d: DocumentData): SubjectTeacherAssignment {
+  return {
+    id: String(d.id ?? ''),
+    ...(typeof d.teacherId === 'string' && d.teacherId ? { teacherId: d.teacherId } : {}),
+    teacherName: String(d.teacherName ?? ''),
+    teacherNip: String(d.teacherNip ?? '-'),
+    subject: String(d.subject ?? ''),
+    classes: clampStringList(d.classes, 50, 40),
   };
 }
 
@@ -1279,6 +1345,7 @@ export function subscribeToWorkspaceRealtime(
 
   const subReady: Record<SubcollectionName, boolean> = {
     teachers: false,
+    subjectTeachers: false,
     committee: false,
     supervisors: false,
     rooms: false,
@@ -1289,6 +1356,7 @@ export function subscribeToWorkspaceRealtime(
 
   const subDocs: Record<SubcollectionName, Array<{ id: string; data: DocumentData }>> = {
     teachers: [],
+    subjectTeachers: [],
     committee: [],
     supervisors: [],
     rooms: [],
@@ -1326,6 +1394,7 @@ export function subscribeToWorkspaceRealtime(
 
     const existingIds: ExistingIdsMap = {
       teachers: new Set(subDocs.teachers.map((d) => d.id)),
+      subjectTeachers: new Set(subDocs.subjectTeachers.map((d) => d.id)),
       committee: new Set(subDocs.committee.map((d) => d.id)),
       supervisors: new Set(subDocs.supervisors.map((d) => d.id)),
       rooms: new Set(subDocs.rooms.map((d) => d.id)),
@@ -1337,6 +1406,10 @@ export function subscribeToWorkspaceRealtime(
     const teachers = [...subDocs.teachers]
       .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
       .map((d) => mapTeacherDoc(d.data));
+
+    const subjectTeachers = [...subDocs.subjectTeachers]
+      .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
+      .map((d) => mapSubjectTeacherDoc(d.data));
 
     const committee = [...subDocs.committee]
       .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
@@ -1369,6 +1442,7 @@ export function subscribeToWorkspaceRealtime(
           ? clampStringList(workspaceDocData.rombels, 50, 40)
           : DEFAULT_ROMBELS,
       teachers,
+      subjectTeachers,
       committee,
       supervisors,
       rooms,
@@ -1462,6 +1536,7 @@ export function subscribeToWorkspaceRealtime(
   // 2. Subcollection listeners (all query with where('ownerId', '==', workspaceId) to satisfy allow list rules)
   const subNames: SubcollectionName[] = [
     'teachers',
+    'subjectTeachers',
     'committee',
     'supervisors',
     'rooms',

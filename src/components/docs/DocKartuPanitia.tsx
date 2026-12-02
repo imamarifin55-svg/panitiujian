@@ -173,28 +173,28 @@ export const DocKartuPanitia: React.FC<DocKartuPanitiaProps> = ({ data }) => {
                       </div>
 
                       {/* Body Portrait B2 */}
-                      <div className="relative z-10 px-3 py-2 flex-1 flex flex-col items-center justify-center text-center gap-1.5 min-h-0">
+                      <div className="relative z-10 px-3 py-1.5 flex-1 flex flex-col items-center justify-center text-center gap-1 min-h-0">
                         {showPhotoBox && (
-                          <div className="w-[15mm] h-[20mm] border border-dashed border-slate-400 bg-slate-50/90 flex flex-col items-center justify-center text-[7.5px] text-slate-400 shrink-0 leading-tight">
+                          <div className="w-[14mm] h-[18.5mm] border border-dashed border-slate-400 bg-slate-50/90 flex flex-col items-center justify-center text-[7.5px] text-slate-400 shrink-0 leading-tight">
                             <span>Pas Foto</span>
                             <span>2 × 3</span>
                           </div>
                         )}
                         <div className="w-full space-y-1 min-w-0">
-                          <p className="font-bold text-[10.5px] leading-tight text-slate-900 line-clamp-2">
+                          <p className="font-bold text-[13px] leading-tight text-slate-900 line-clamp-2">
                             {member.name}
                           </p>
-                          <p className="text-[8px] font-mono-nums text-slate-600 truncate">
+                          <p className="text-[8.5px] font-mono-nums text-slate-600 truncate">
                             NIP. {member.nip || '-'}
                           </p>
                           {member.rankOrPosition && (
-                            <p className="text-[7.8px] text-slate-700 leading-tight line-clamp-2 px-1">
+                            <p className="text-[9.5px] text-slate-700 leading-tight line-clamp-2 px-1">
                               {member.rankOrPosition}
                             </p>
                           )}
-                          <div className="pt-1">
+                          <div className="pt-0.5">
                             <span
-                              className={`inline-block px-2.5 py-1 rounded border border-slate-300 bg-slate-50/90 text-[9px] font-extrabold uppercase tracking-wide ${roleAccentText}`}
+                              className={`inline-block px-3 py-1 rounded border border-slate-300 bg-slate-50/90 text-[11px] font-extrabold uppercase tracking-wide leading-tight ${roleAccentText}`}
                             >
                               {member.role}
                             </span>
@@ -274,22 +274,22 @@ export const DocKartuPanitia: React.FC<DocKartuPanitiaProps> = ({ data }) => {
                             <span>2 × 3</span>
                           </div>
                         )}
-                        <div className="flex-1 min-w-0 text-[8.5px] space-y-0.5 leading-tight">
+                        <div className="flex-1 min-w-0 text-[9px] space-y-0.5 leading-tight">
                           <div>
                             <p className="text-[7px] text-slate-500 uppercase">Nama Lengkap</p>
-                            <p className="font-bold text-[10px] leading-snug text-slate-900 truncate">
+                            <p className="font-bold text-[12.5px] leading-tight text-slate-900 truncate">
                               {member.name}
                             </p>
                           </div>
-                          <p className="text-[8px] font-mono-nums text-slate-700 truncate">
+                          <p className="text-[8.5px] font-mono-nums text-slate-700 truncate">
                             NIP: {member.nip}
                           </p>
-                          <p className="text-[8px] text-slate-700 truncate">
+                          <p className="text-[9.5px] text-slate-700 truncate">
                             Jabatan Dinas: {member.rankOrPosition}
                           </p>
                           <div className="pt-1 border-t border-slate-200">
                             <p className="text-[7px] text-slate-500 uppercase">Jabatan Kepanitiaan</p>
-                            <p className={`font-bold text-[9.5px] uppercase truncate ${roleAccentText}`}>
+                            <p className={`font-bold text-[11.5px] uppercase truncate ${roleAccentText}`}>
                               {member.role}
                             </p>
                           </div>
@@ -378,15 +378,15 @@ export const DocKartuPanitia: React.FC<DocKartuPanitiaProps> = ({ data }) => {
                           </div>
                         )}
                         <div className="w-full space-y-0.5 min-w-0">
-                          <p className="font-bold text-[10px] leading-tight text-slate-900 line-clamp-2">
+                          <p className="font-bold text-[11.5px] leading-tight text-slate-900 line-clamp-2">
                             {member.name}
                           </p>
-                          <p className="text-[7.5px] font-mono-nums text-slate-600 truncate">
+                          <p className="text-[8px] font-mono-nums text-slate-600 truncate">
                             NIP. {member.nip || '-'}
                           </p>
                           <div className="pt-0.5">
                             <span
-                              className={`inline-block px-2 py-0.5 rounded border border-slate-300 bg-slate-50/90 text-[8.5px] font-extrabold uppercase tracking-wide ${roleAccentText}`}
+                              className={`inline-block px-2 py-0.5 rounded border border-slate-300 bg-slate-50/90 text-[10px] font-extrabold uppercase tracking-wide ${roleAccentText}`}
                             >
                               {member.role}
                             </span>
@@ -460,24 +460,24 @@ export const DocKartuPanitia: React.FC<DocKartuPanitiaProps> = ({ data }) => {
                             <span>2 × 3 cm</span>
                           </div>
                         )}
-                        <div className="flex-1 min-w-0 text-[10.5px] space-y-1">
+                        <div className="flex-1 min-w-0 text-[11px] space-y-1">
                           <div>
                             <p className="text-[9px] text-slate-500 uppercase">Nama Lengkap</p>
-                            <p className="font-bold text-[11.5px] leading-snug text-slate-900">
+                            <p className="font-bold text-[14px] leading-snug text-slate-900">
                               {member.name}
                             </p>
                           </div>
                           <div className="grid grid-cols-1 gap-0.5">
-                            <p className="text-[9.5px] font-mono-nums text-slate-700">
+                            <p className="text-[10px] font-mono-nums text-slate-700">
                               NIP: {member.nip}
                             </p>
-                            <p className="text-[9.5px] text-slate-700">
+                            <p className="text-[11px] text-slate-700">
                               Jabatan Dinas: {member.rankOrPosition}
                             </p>
                           </div>
                           <div className="pt-1 border-t border-slate-200">
                             <p className="text-[9px] text-slate-500 uppercase">Jabatan Kepanitiaan</p>
-                            <p className={`font-bold text-[11px] uppercase ${roleAccentText}`}>
+                            <p className={`font-bold text-[13px] uppercase ${roleAccentText}`}>
                               {member.role}
                             </p>
                           </div>

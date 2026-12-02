@@ -14,7 +14,6 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({ data, onUpdate }) =>
   const [startTime, setStartTime] = useState('07:30');
   const [endTime, setEndTime] = useState('09:00');
   const [subject, setSubject] = useState('');
-  const [gradeScope, setGradeScope] = useState('Kelas VII, VIII, IX');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<ExamScheduleItem | null>(null);
 
@@ -30,7 +29,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({ data, onUpdate }) =>
       startTime,
       endTime,
       subject: subject.trim(),
-      gradeScope: gradeScope.trim() || 'Semua Kelas',
+      gradeScope: '',
     };
     onUpdate((prev) => ({
       ...prev,
@@ -106,7 +105,7 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({ data, onUpdate }) =>
               />
             </div>
           </div>
-          <div className="sm:col-span-4">
+          <div className="sm:col-span-5">
             <label className="block text-xs font-medium text-slate-700 mb-1">Mata Pelajaran</label>
             <input
               type="text"
@@ -117,20 +116,10 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({ data, onUpdate }) =>
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
             />
           </div>
-          <div className="sm:col-span-3 flex gap-2">
-            <div className="flex-1">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Tingkat / Kelas</label>
-              <input
-                type="text"
-                value={gradeScope}
-                onChange={(e) => setGradeScope(e.target.value)}
-                placeholder="Kelas VII, VIII, IX"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
+          <div className="sm:col-span-2 flex justify-end">
             <button
               type="submit"
-              className="px-3.5 py-2 text-sm font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm inline-flex items-center gap-1 h-[38px] self-end whitespace-nowrap cursor-pointer"
+              className="w-full justify-center px-3.5 py-2 text-sm font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm inline-flex items-center gap-1 h-[38px] whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 text-amber-300" /> Tambah
             </button>
@@ -157,7 +146,6 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({ data, onUpdate }) =>
                   <th className="py-2.5 px-4 text-center">Jam Ke-</th>
                   <th className="py-2.5 px-4">Waktu</th>
                   <th className="py-2.5 px-4">Mata Pelajaran</th>
-                  <th className="py-2.5 px-4">Tingkat / Kelas</th>
                   <th className="py-2.5 px-4 w-28 text-right">Aksi</th>
                 </tr>
               </thead>
@@ -224,18 +212,6 @@ export const SchedulePage: React.FC<SchedulePageProps> = ({ data, onUpdate }) =>
                           />
                         ) : (
                           item.subject
-                        )}
-                      </td>
-                      <td className="py-2.5 px-4 text-xs text-slate-600">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={editDraft.gradeScope}
-                            onChange={(e) => setEditDraft({ ...editDraft, gradeScope: e.target.value })}
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
-                          />
-                        ) : (
-                          item.gradeScope
                         )}
                       </td>
                       <td className="py-2.5 px-4 text-right whitespace-nowrap">
