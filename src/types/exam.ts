@@ -147,6 +147,7 @@ export interface ExamAppData {
   committee: CommitteeMember[];
   supervisors: Supervisor[];
   rombels: string[];
+  subjects?: string[];
   rooms: ExamRoom[];
   students: Student[];
   schedules: ExamScheduleItem[];

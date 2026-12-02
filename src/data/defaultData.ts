@@ -20,6 +20,20 @@ export const DEFAULT_ROMBELS: string[] = [
   '9.4',
 ];
 
+export const DEFAULT_SUBJECTS: string[] = [
+  'Pendidikan Agama dan Budi Pekerti',
+  'Pendidikan Pancasila',
+  'Bahasa Indonesia',
+  'Matematika',
+  'Ilmu Pengetahuan Alam (IPA)',
+  'Ilmu Pengetahuan Sosial (IPS)',
+  'Bahasa Inggris',
+  'Informatika & Seni Budaya',
+  'Pendidikan Jasmani, Olahraga, dan Kesehatan (PJOK)',
+  'Prakarya',
+  'Bahasa Daerah',
+];
+
 export const EXAM_TYPE_LABELS: Record<ExamTypePreset, { full: string; short: string }> = {
   STS: {
     full: 'SUMATIF TENGAH SEMESTER (STS)',
@@ -431,6 +445,7 @@ export const DEFAULT_EXAM_DATA: ExamAppData = {
   ],
   supervisors: initialSupervisors,
   rombels: DEFAULT_ROMBELS,
+  subjects: DEFAULT_SUBJECTS,
   rooms: initialRooms,
   students: initialStudents,
   schedules: initialSchedules,
@@ -489,6 +504,7 @@ export function createEmptyExamData(): ExamAppData {
     committee: [],
     supervisors: [],
     rombels: DEFAULT_ROMBELS,
+    subjects: [],
     rooms: initialRooms,
     students: [],
     schedules: [],

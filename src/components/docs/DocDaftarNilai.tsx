@@ -46,10 +46,13 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
   const subjects = useMemo(() => {
     const set = new Set<string>();
     sortedSchedules.forEach((s) => {
-      if (s.subject) set.add(s.subject);
+      if (s.subject?.trim()) set.add(s.subject.trim());
+    });
+    (data.subjects ?? []).forEach((subj) => {
+      if (subj?.trim()) set.add(subj.trim());
     });
     return Array.from(set);
-  }, [sortedSchedules]);
+  }, [sortedSchedules, data.subjects]);
 
   const [groupBy, setGroupBy] = useState<'rombel' | 'room'>('rombel');
   const [selectedRombel, setSelectedRombel] = useState<string>('ALL');

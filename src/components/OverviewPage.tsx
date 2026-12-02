@@ -122,8 +122,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       target: 'rooms-students' as NavSection,
     },
     {
-      label: 'Jadwal Mata Pelajaran',
-      detail: `${data.schedules.length} sesi ujian dalam ${examDays.length} hari`,
+      label: 'Mata Pelajaran & Jadwal Ujian',
+      detail: `${(data.subjects ?? []).length} mata pelajaran · ${data.schedules.length} sesi ujian dalam ${examDays.length} hari`,
       ready: data.schedules.length > 0,
       target: 'schedules' as NavSection,
     },

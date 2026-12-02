@@ -125,6 +125,23 @@ function clampStringList(val: unknown, maxItems: number, maxItemLen = 1000): str
     .map((item) => truncateUtf8(item, maxItemLen));
 }
 
+function normalizeSubjectsList(val: unknown, maxItems = 60, maxItemLen = 150): string[] {
+  if (!Array.isArray(val)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of val) {
+    if (result.length >= maxItems) break;
+    if (typeof raw !== 'string') continue;
+    const trimmed = truncateUtf8(raw.trim(), maxItemLen);
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(trimmed);
+  }
+  return result;
+}
+
 function sanitizeFlatStringMap(val: unknown, maxKeys: number, maxValLen = 150): Record<string, string> {
   if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
   const result: Record<string, string> = {};
@@ -249,12 +266,14 @@ function buildWorkspacePayload(uid: string, data: ExamAppData) {
     50,
     40
   );
+  const subjects = normalizeSubjectsList(data.subjects ?? [], 60, 150);
   return {
     ownerId: uid,
     school: sanitizeSchool(data.school),
     exam: sanitizeExam(data.exam),
     sk: sanitizeSk(data.sk),
     rombels,
+    subjects,
     supervisorAssignments: sanitizeFlatStringMap(data.supervisorAssignments, 1000, 128),
     grades: sanitizeFlatStringMap(data.grades, 10000, 30),
     homeroomTeachers: sanitizeHomeroomMap(data.homeroomTeachers, 50),
@@ -467,6 +486,7 @@ export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
       50,
       40
     ),
+    subjects: normalizeSubjectsList(data.subjects ?? [], 60, 150),
     teachers,
     subjectTeachers,
     committee,
@@ -1441,6 +1461,13 @@ export function subscribeToWorkspaceRealtime(
         Array.isArray(workspaceDocData.rombels) && workspaceDocData.rombels.length > 0
           ? clampStringList(workspaceDocData.rombels, 50, 40)
           : DEFAULT_ROMBELS,
+      subjects: Array.isArray(workspaceDocData.subjects)
+        ? normalizeSubjectsList(workspaceDocData.subjects, 60, 150)
+        : normalizeSubjectsList(
+            schedules.map((s) => s.subject),
+            60,
+            150
+          ),
       teachers,
       subjectTeachers,
       committee,

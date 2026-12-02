@@ -28,6 +28,10 @@
           "type": "array",
           "description": "Bounded list of class/rombel identifiers (max 50)."
         },
+        "subjects": {
+          "type": "array",
+          "description": "Bounded list of master subject names (max 60)."
+        },
         "supervisorAssignments": {
           "type": "object",
           "description": "Map of scheduleId__roomId to assigned supervisorId."

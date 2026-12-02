@@ -148,6 +148,9 @@ function loadDataFromStorageKey(storageKey: string): ExamAppData {
         Array.isArray(parsed.rombels) && parsed.rombels.length > 0
           ? parsed.rombels
           : DEFAULT_ROMBELS,
+      subjects: Array.isArray(parsed.subjects)
+        ? parsed.subjects
+        : DEFAULT_EXAM_DATA.subjects,
     };
   } catch {
     return DEFAULT_EXAM_DATA;

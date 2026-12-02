@@ -435,11 +435,17 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
               <label className="block text-xs font-medium text-slate-700 mb-1">Mata Pelajaran</label>
               <input
                 type="text"
+                list="supervisors-master-subjects-list"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Opsional"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
               />
+              <datalist id="supervisors-master-subjects-list">
+                {(data.subjects ?? []).map((sub) => (
+                  <option key={sub} value={sub} />
+                ))}
+              </datalist>
             </div>
             <button
               type="submit"

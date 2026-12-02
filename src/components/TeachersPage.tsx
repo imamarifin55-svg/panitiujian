@@ -439,11 +439,17 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ data, onUpdate, onNa
               </label>
               <input
                 type="text"
+                list="teachers-master-subjects-list"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 placeholder="Bahasa Indonesia"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-800"
               />
+              <datalist id="teachers-master-subjects-list">
+                {(data.subjects ?? []).map((sub) => (
+                  <option key={sub} value={sub} />
+                ))}
+              </datalist>
             </div>
             <button
               type="submit"

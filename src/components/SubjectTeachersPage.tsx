@@ -30,11 +30,14 @@ export const SubjectTeachersPage: React.FC<SubjectTeachersPageProps> = ({
 
   const scheduleSubjects = useMemo(() => {
     const set = new Set<string>();
+    (data.subjects ?? []).forEach((subj) => {
+      if (subj?.trim()) set.add(subj.trim());
+    });
     sortSchedules(data.schedules).forEach((s) => {
       if (s.subject?.trim()) set.add(s.subject.trim());
     });
     return Array.from(set);
-  }, [data.schedules]);
+  }, [data.subjects, data.schedules]);
 
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
   const [teacherName, setTeacherName] = useState<string>('');
@@ -328,7 +331,7 @@ export const SubjectTeachersPage: React.FC<SubjectTeachersPageProps> = ({
                   }
                   className="text-[11px] font-medium text-[#0C3B8E] hover:underline cursor-pointer"
                 >
-                  {subjectMode === 'select' ? 'Ketik Manual' : 'Pilih dari Jadwal'}
+                  {subjectMode === 'select' ? 'Ketik Manual' : 'Pilih dari Daftar Mapel'}
                 </button>
               )}
             </div>
