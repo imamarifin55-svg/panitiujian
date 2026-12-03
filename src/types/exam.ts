@@ -138,6 +138,16 @@ export interface ChampionCertificate {
   customNote?: string;
 }
 
+export interface ExamDocumentationItem {
+  id: string;
+  date: string;
+  session: number;
+  roomId?: string;
+  subject: string;
+  caption: string;
+  imageDataUrl: string;
+}
+
 export interface ExamAppData {
   school: SchoolConfig;
   exam: ExamConfig;
@@ -158,6 +168,7 @@ export interface ExamAppData {
   // Key: className (e.g. '7.1') -> { name, nip }
   homeroomTeachers?: Record<string, { name: string; nip: string }>;
   certificates?: ChampionCertificate[];
+  documentations?: ExamDocumentationItem[];
 }
 
 export type NavSection =
@@ -183,4 +194,5 @@ export type NavSection =
   | 'doc-ba-panitia-guru'
   | 'doc-cover-laporan'
   | 'doc-piagam-juara'
-  | 'doc-kartu-pengawas';
+  | 'doc-kartu-pengawas'
+  | 'doc-dokumentasi';

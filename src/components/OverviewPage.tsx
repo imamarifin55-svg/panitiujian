@@ -22,6 +22,7 @@ import {
   KeyRound,
   ArrowRightLeft,
   Check,
+  Camera,
 } from 'lucide-react';
 import { ExamAppData, NavSection } from '../types/exam';
 import { detectSupervisorConflicts, formatDateIndo, getUniqueScheduleDates } from '../utils/formatters';
@@ -262,6 +263,14 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       desc: 'Piagam penghargaan juara kelas bertema pendidikan SMP dengan 6 pilihan template (4 desain modern + 2 klasik) A4 Landscape & hitung juara otomatis dari nilai.',
       icon: Award,
       meta: `${data.certificates?.length ?? 0} Piagam · 6 Template SMP`,
+    },
+    {
+      id: 'doc-dokumentasi',
+      number: '16',
+      title: 'Dokumentasi Kegiatan',
+      desc: 'Upload foto dokumentasi kegiatan ujian per hari (asumsi 2 mapel / 2 foto per hari) dengan kompresi otomatis & cetak lampiran laporan siap PDF.',
+      icon: Camera,
+      meta: `${(data.documentations ?? []).filter((d) => Boolean(d.imageDataUrl)).length} Foto · ${examDays.length} Hari`,
     },
   ];
 
@@ -528,7 +537,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           <div>
             <h2 className="text-base font-semibold text-[#07225A]">Kelengkapan Master Data Terpadu</h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Ubah data sekali di menu Master Data, seluruh 15 dokumen cetak akan diperbarui otomatis.
+              Ubah data sekali di menu Master Data, seluruh 16 dokumen cetak akan diperbarui otomatis.
             </p>
           </div>
         </div>
@@ -563,7 +572,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
 
       <div>
         <div className="mb-4">
-          <h2 className="text-lg font-bold text-[#07225A]">15 Dokumen Administrasi Siap Cetak</h2>
+          <h2 className="text-lg font-bold text-[#07225A]">16 Dokumen Administrasi Siap Cetak</h2>
           <p className="text-sm text-slate-600">
             Pilih dokumen untuk pratinjau ukuran kertas A4/F4, penyesuaian filter rombel/ruang/hari, atau cetak langsung ke PDF.
           </p>

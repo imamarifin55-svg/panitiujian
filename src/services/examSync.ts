@@ -21,6 +21,7 @@ import {
   CommitteeMember,
   ExamAppData,
   ExamConfig,
+  ExamDocumentationItem,
   ExamRoom,
   ExamScheduleItem,
   ExamTypePreset,
@@ -40,7 +41,8 @@ export type SubcollectionName =
   | 'rooms'
   | 'students'
   | 'schedules'
-  | 'certificates';
+  | 'certificates'
+  | 'documentations';
 
 export type ExistingIdsMap = Record<SubcollectionName, Set<string>>;
 
@@ -84,6 +86,7 @@ export function createEmptyExistingIdsMap(): ExistingIdsMap {
     students: new Set(),
     schedules: new Set(),
     certificates: new Set(),
+    documentations: new Set(),
   };
 }
 
@@ -406,6 +409,23 @@ function buildCertificatePayload(uid: string, item: ChampionCertificate, idx: nu
   };
 }
 
+function buildDocumentationPayload(uid: string, item: ExamDocumentationItem, idx: number) {
+  const id = sanitizeId(item.id, 'doc', idx);
+  const rawSess = Number(item.session);
+  const session = Number.isFinite(rawSess) ? Math.min(20, Math.max(1, Math.round(rawSess))) : 1;
+  return {
+    id,
+    ownerId: uid,
+    date: clampRequiredStr(item.date, 20, '2026-12-07'),
+    session,
+    roomId: item.roomId ? sanitizeId(item.roomId, 'room', 0) : '',
+    subject: clampStr(item.subject ?? '', 150, ''),
+    caption: clampStr(item.caption ?? '', 300, ''),
+    imageDataUrl: clampStr(item.imageDataUrl ?? '', 180000, ''),
+    sortOrder: idx,
+  };
+}
+
 export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
   // Remap room IDs first so student.roomId and supervisorAssignments stay linked cleanly
   const roomIdMap = new Map<string, string>();
@@ -467,6 +487,15 @@ export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
     studentId: c.studentId ? studentIdMap.get(c.studentId) ?? sanitizeId(c.studentId, 'stu', 0) : undefined,
   }));
 
+  const documentations = (data.documentations ?? []).map((docItem, idx) => ({
+    ...docItem,
+    id: sanitizeId(docItem.id, 'doc', idx),
+    roomId: docItem.roomId
+      ? roomIdMap.get(docItem.roomId) ?? sanitizeId(docItem.roomId, 'room', 0)
+      : '',
+    imageDataUrl: clampStr(docItem.imageDataUrl ?? '', 180000, ''),
+  }));
+
   const supervisorAssignments: Record<string, string> = {};
   for (const [k, v] of Object.entries(data.supervisorAssignments ?? {})) {
     const [schRaw, roomRaw] = k.split('__');
@@ -498,6 +527,7 @@ export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
     grades: sanitizeFlatStringMap(data.grades, 10000, 30),
     homeroomTeachers: sanitizeHomeroomMap(data.homeroomTeachers, 50),
     certificates,
+    documentations,
   };
 }
 
@@ -515,6 +545,9 @@ export function computeExamDataFingerprint(uid: string, data: ExamAppData): stri
     students: norm.students.map((s, i) => buildStudentPayload(uid, s, i)),
     schedules: norm.schedules.map((s, i) => buildSchedulePayload(uid, s, i)),
     certificates: (norm.certificates ?? []).map((c, i) => buildCertificatePayload(uid, c, i)),
+    documentations: (norm.documentations ?? []).map((d, i) =>
+      buildDocumentationPayload(uid, d, i)
+    ),
   });
 }
 
@@ -613,6 +646,15 @@ function collectSeedSubcollectionActions(
     );
   });
 
+  (norm.documentations ?? []).forEach((item, idx) => {
+    const payload = buildDocumentationPayload(uid, item, idx);
+    seededIds.documentations.add(payload.id);
+    const ref = doc(db, 'workspaces', uid, 'documentations', payload.id);
+    actions.push((batch) =>
+      batch.set(ref, { ...payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+    );
+  });
+
   return { actions, seededIds };
 }
 
@@ -625,7 +667,8 @@ function hasAnySubcollectionItems(data: ExamAppData): boolean {
     (data.rooms?.length ?? 0) > 0 ||
     (data.students?.length ?? 0) > 0 ||
     (data.schedules?.length ?? 0) > 0 ||
-    (data.certificates?.length ?? 0) > 0
+    (data.certificates?.length ?? 0) > 0 ||
+    (data.documentations?.length ?? 0) > 0
   );
 }
 
@@ -1221,6 +1264,15 @@ export async function syncExamDataToFirestore(
       buildCertificatePayload,
       actions
     ),
+    documentations: diffSubcollection(
+      uid,
+      'documentations',
+      norm.documentations ?? [],
+      prevNorm?.documentations ?? null,
+      existingIds.documentations,
+      buildDocumentationPayload,
+      actions
+    ),
   };
 
   await commitBatchActions(actions, `workspaces/${uid}`);
@@ -1336,6 +1388,18 @@ function mapCertificateDoc(d: DocumentData): ChampionCertificate {
   };
 }
 
+function mapDocumentationDoc(d: DocumentData): ExamDocumentationItem {
+  return {
+    id: String(d.id ?? ''),
+    date: String(d.date ?? ''),
+    session: typeof d.session === 'number' ? d.session : 1,
+    ...(typeof d.roomId === 'string' && d.roomId ? { roomId: d.roomId } : {}),
+    subject: String(d.subject ?? ''),
+    caption: String(d.caption ?? ''),
+    imageDataUrl: String(d.imageDataUrl ?? ''),
+  };
+}
+
 export interface WorkspaceRealtimeCallbacks {
   allowSeed?: boolean;
   ownerEmail?: string;
@@ -1372,6 +1436,7 @@ export function subscribeToWorkspaceRealtime(
     students: false,
     schedules: false,
     certificates: false,
+    documentations: false,
   };
 
   const subDocs: Record<SubcollectionName, Array<{ id: string; data: DocumentData }>> = {
@@ -1383,6 +1448,7 @@ export function subscribeToWorkspaceRealtime(
     students: [],
     schedules: [],
     certificates: [],
+    documentations: [],
   };
 
   const tryEmitAssembled = () => {
@@ -1421,6 +1487,7 @@ export function subscribeToWorkspaceRealtime(
       students: new Set(subDocs.students.map((d) => d.id)),
       schedules: new Set(subDocs.schedules.map((d) => d.id)),
       certificates: new Set(subDocs.certificates.map((d) => d.id)),
+      documentations: new Set(subDocs.documentations.map((d) => d.id)),
     };
 
     const teachers = [...subDocs.teachers]
@@ -1453,6 +1520,10 @@ export function subscribeToWorkspaceRealtime(
       .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
       .map((d) => mapCertificateDoc(d.data));
 
+    const documentations = [...subDocs.documentations]
+      .sort((a, b) => docSortOrder(a.data) - docSortOrder(b.data))
+      .map((d) => mapDocumentationDoc(d.data));
+
     const assembled: ExamAppData = {
       school: sanitizeSchool(workspaceDocData.school as Partial<SchoolConfig>),
       exam: sanitizeExam(workspaceDocData.exam as Partial<ExamConfig>),
@@ -1483,6 +1554,7 @@ export function subscribeToWorkspaceRealtime(
       grades: sanitizeFlatStringMap(workspaceDocData.grades, 10000, 30),
       homeroomTeachers: sanitizeHomeroomMap(workspaceDocData.homeroomTeachers, 50),
       certificates,
+      documentations,
     };
 
     callbacks.onSyncState('synced');
@@ -1570,6 +1642,7 @@ export function subscribeToWorkspaceRealtime(
     'students',
     'schedules',
     'certificates',
+    'documentations',
   ];
 
   subNames.forEach((subName) => {

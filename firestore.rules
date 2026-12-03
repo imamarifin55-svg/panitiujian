@@ -333,6 +333,28 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDocumentation(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'date', 'session', 'subject',
+          'caption', 'imageDataUrl', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'date', 'session', 'roomId', 'subject',
+          'caption', 'imageDataUrl', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && isValidStr(data.date, 1, 20)
+        && data.session is number && data.session >= 1 && data.session <= 20
+        && (!('roomId' in data) || isValidStr(data.roomId, 0, 128))
+        && isValidStr(data.subject, 0, 150)
+        && isValidStr(data.caption, 0, 300)
+        && isValidStr(data.imageDataUrl, 0, 180000)
+        && data.sortOrder is number && data.sortOrder >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Admins collection (read-only self/admin check; cannot self-assign via client SDK)
@@ -759,6 +781,38 @@ service cloud.firestore {
           ]);
 
         allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(certificateId) && isWorkspaceAuthorized(workspaceId);
+      }
+
+      // Subcollection: Exam Activity Documentations
+      match /documentations/{docId} {
+        allow get: if isVerifiedUser() && isValidId(workspaceId) && isValidId(docId) && isWorkspaceAuthorized(workspaceId);
+        allow list: if isVerifiedUser() && (existing().ownerId == request.auth.uid || isWorkspaceAuthorized(workspaceId));
+
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(docId)
+          && isValidDocumentation(incoming())
+          && incoming().id == docId
+          && incoming().ownerId == workspaceId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isWorkspaceAuthorized(workspaceId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(docId)
+          && isValidDocumentation(incoming())
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && existing().ownerId == workspaceId
+          && isWorkspaceAuthorized(workspaceId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'session', 'roomId', 'subject', 'caption', 'imageDataUrl', 'sortOrder', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser() && isValidId(workspaceId) && isValidId(docId) && isWorkspaceAuthorized(workspaceId);
       }
     }
   }

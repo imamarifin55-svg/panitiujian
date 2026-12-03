@@ -29,6 +29,7 @@ import {
   LogOut,
   BookUser,
   BookOpen,
+  Camera,
 } from 'lucide-react';
 import { ExamAppData, NavSection } from './types/exam';
 import { createEmptyExamData, DEFAULT_EXAM_DATA, DEFAULT_ROMBELS } from './data/defaultData';
@@ -53,6 +54,7 @@ import { DocBeritaAcara } from './components/docs/DocBeritaAcara';
 import { DocCoverLaporan } from './components/docs/DocCoverLaporan';
 import { DocPiagamJuara } from './components/docs/DocPiagamJuara';
 import { DocKartuPengawas } from './components/docs/DocKartuPengawas';
+import { DocDokumentasi } from './components/docs/DocDokumentasi';
 import { LandingLoginPage } from './components/LandingLoginPage';
 import {
   auth,
@@ -123,6 +125,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'doc-ba-panitia-guru', label: '13. BA LJK → Guru Mapel', icon: ArrowLeftRight, group: 'docs' },
   { id: 'doc-cover-laporan', label: '14. Cover Laporan', icon: BookOpenCheck, group: 'docs' },
   { id: 'doc-piagam-juara', label: '15. Piagam Juara Kelas', icon: Award, group: 'docs' },
+  { id: 'doc-dokumentasi', label: '16. Dokumentasi Kegiatan', icon: Camera, group: 'docs' },
 ];
 
 function loadDataFromStorageKey(storageKey: string): ExamAppData {
@@ -151,6 +154,9 @@ function loadDataFromStorageKey(storageKey: string): ExamAppData {
       subjects: Array.isArray(parsed.subjects)
         ? parsed.subjects
         : DEFAULT_EXAM_DATA.subjects,
+      documentations: Array.isArray(parsed.documentations)
+        ? parsed.documentations
+        : DEFAULT_EXAM_DATA.documentations,
     };
   } catch {
     return DEFAULT_EXAM_DATA;
@@ -1161,6 +1167,9 @@ export default function App() {
             />
           )}
           {activeSection === 'doc-kartu-pengawas' && <DocKartuPengawas data={data} />}
+          {activeSection === 'doc-dokumentasi' && (
+            <DocDokumentasi data={data} onUpdate={updateExamData} />
+          )}
         </main>
       </div>
     </div>

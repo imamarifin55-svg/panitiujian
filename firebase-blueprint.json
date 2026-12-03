@@ -605,6 +605,72 @@
         "updatedAt"
       ]
     },
+    "ExamDocumentation": {
+      "title": "ExamDocumentation",
+      "description": "Uploaded exam activity documentation photo record belonging to a workspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "session": {
+          "type": "number"
+        },
+        "roomId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "imageDataUrl": {
+          "type": "string",
+          "maxLength": 180000
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "date",
+        "session",
+        "subject",
+        "caption",
+        "imageDataUrl",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AdminUser": {
       "title": "AdminUser",
       "description": "Trusted administrator marker document.",
@@ -799,6 +865,10 @@
     "/workspaces/{workspaceId}/certificates/{certificateId}": {
       "schema": { "$ref": "#/entities/ChampionCertificate" },
       "description": "Class champion certificates subcollection."
+    },
+    "/workspaces/{workspaceId}/documentations/{docId}": {
+      "schema": { "$ref": "#/entities/ExamDocumentation" },
+      "description": "Exam activity documentation photos subcollection."
     },
     "/emailLinks/{emailId}": {
       "schema": { "$ref": "#/entities/EmailLink" },

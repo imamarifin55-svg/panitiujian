@@ -494,6 +494,7 @@ export const DEFAULT_EXAM_DATA: ExamAppData = {
       homeroomNip: '19791104 200604 1 008',
     },
   ],
+  documentations: [],
 };
 
 export function createEmptyExamData(): ExamAppData {
@@ -511,5 +512,6 @@ export function createEmptyExamData(): ExamAppData {
     supervisorAssignments: {},
     grades: {},
     certificates: [],
+    documentations: [],
   };
 }

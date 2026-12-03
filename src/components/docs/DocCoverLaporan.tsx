@@ -305,6 +305,8 @@ export const DocCoverLaporan: React.FC<DocCoverLaporanProps> = ({ data }) => {
               <p>8. Berita Acara Pelaksanaan & Serah Terima LJK</p>
               <p>4. Jadwal Pengawas Ruang</p>
               <p>9. Rekapitulasi Daftar Nilai Siswa</p>
+              <p>5. Kartu Pengawas Ruang</p>
+              <p>10. Dokumentasi Kegiatan Ujian</p>
             </div>
 
             {/* Validation Signatures */}

@@ -55,6 +55,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   );
 
   const handleGoogleLogin = async () => {
+    if (googleLoading || loading) return;
     setErrorMsg(null);
     setShowOpenNewTabTip(false);
     setConsoleSetupUrl(null);
@@ -68,7 +69,6 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
       }
       onLoginSuccess();
     } catch (err) {
-      console.error('Google sign-in error:', err);
       const code = (err as { code?: string })?.code ?? '';
       const rawMsg = (err as { message?: string })?.message ?? '';
       const currentHost =
@@ -97,13 +97,14 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
       ) {
         setShowOpenNewTabTip(true);
         setErrorMsg(
-          'Jendela login Google tertutup sebelum selesai. Jika memakai akun sekolah (.belajar.id) dan diblokir kebijakan admin, silakan coba pilih akun @gmail.com biasa atau buka di tab baru.'
+          'Jendela login Google ditutup sebelum selesai. Silakan coba lagi, pilih akun @gmail.com biasa jika akun sekolah diblokir kebijakan admin, atau buka aplikasi di tab baru.'
         );
       } else if (code === 'auth/network-request-failed') {
         setErrorMsg(
           'Gagal terhubung ke server autentikasi Google. Periksa koneksi internet Anda.'
         );
       } else {
+        console.error('Google sign-in error:', err);
         setShowOpenNewTabTip(true);
         setErrorMsg(
           `Gagal masuk dengan Google (${code || 'error'}${rawMsg ? `: ${rawMsg}` : ''}). Jika menggunakan akun .belajar.id, coba pilih akun @gmail.com biasa atau buka aplikasi di tab baru.`
