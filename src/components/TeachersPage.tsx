@@ -12,12 +12,14 @@ import {
   Users,
   UserCheck,
   RefreshCw,
+  ArrowUpDown,
 } from 'lucide-react';
 import { ExamAppData, NavSection, Teacher } from '../types/exam';
 import {
   downloadTeacherExcelTemplate,
   generateId,
   parseTeacherExcelFile,
+  sortTeachersBySupervisorCode,
 } from '../utils/formatters';
 
 interface TeachersPageProps {
@@ -65,17 +67,22 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ data, onUpdate, onNa
     return map;
   }, [data.supervisors]);
 
+  const orderedTeachers = useMemo(
+    () => sortTeachersBySupervisorCode(teachers, data.supervisors),
+    [teachers, data.supervisors]
+  );
+
   const filteredTeachers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return teachers;
-    return teachers.filter(
+    if (!q) return orderedTeachers;
+    return orderedTeachers.filter(
       (t) =>
         t.name.toLowerCase().includes(q) ||
         t.nip.toLowerCase().includes(q) ||
         (t.rankOrPosition ?? '').toLowerCase().includes(q) ||
         (t.subject ?? '').toLowerCase().includes(q)
     );
-  }, [teachers, search]);
+  }, [orderedTeachers, search]);
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -220,7 +227,10 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ data, onUpdate, onNa
         }
       });
 
-      return { ...prev, teachers: current };
+      return {
+        ...prev,
+        teachers: sortTeachersBySupervisorCode(current, prev.supervisors),
+      };
     });
 
     if (addedCount > 0) {
@@ -228,6 +238,14 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ data, onUpdate, onNa
     } else {
       showNotice('Semua nama di Data Panitia & Pengawas sudah ada dalam Data Pokok Guru.');
     }
+  };
+
+  const handleSortBySupervisorCode = () => {
+    onUpdate((prev) => ({
+      ...prev,
+      teachers: sortTeachersBySupervisorCode(prev.teachers ?? [], prev.supervisors),
+    }));
+    showNotice('Urutan Data Pokok Guru berhasil diselaraskan dan disimpan sesuai Kode Pengawas.');
   };
 
   return (
@@ -264,6 +282,16 @@ export const TeachersPage: React.FC<TeachersPageProps> = ({ data, onUpdate, onNa
               title="Salin nama guru dari Data Panitia dan Data Pengawas yang sudah ada"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Tarik dari Panitia/Pengawas
+            </button>
+          )}
+          {data.supervisors.length > 0 && teachers.length > 0 && (
+            <button
+              type="button"
+              onClick={handleSortBySupervisorCode}
+              className="px-3.5 py-2 text-xs font-semibold text-[#07225A] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              title="Simpan urutan Data Pokok Guru sesuai urutan Kode Pengawas"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#0C3B8E]" /> Urutkan Sesuai Kode Pengawas
             </button>
           )}
         </div>

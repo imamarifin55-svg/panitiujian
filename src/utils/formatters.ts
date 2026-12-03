@@ -66,6 +66,42 @@ export function sortSupervisorsByCode(supervisors: Supervisor[]): Supervisor[] {
   });
 }
 
+export function sortTeachersBySupervisorCode(
+  teachers: Teacher[],
+  supervisors: Supervisor[]
+): Teacher[] {
+  const codeByName = new Map<string, string>();
+  sortSupervisorsByCode(supervisors).forEach((sup) => {
+    const key = sup.name.trim().toLowerCase();
+    if (key && !codeByName.has(key)) {
+      codeByName.set(key, (sup.code ?? '').trim());
+    }
+  });
+
+  return teachers
+    .map((teacher, idx) => ({
+      teacher,
+      idx,
+      supCode: codeByName.get(teacher.name.trim().toLowerCase()),
+    }))
+    .sort((a, b) => {
+      const aHas = a.supCode !== undefined;
+      const bHas = b.supCode !== undefined;
+      if (aHas && !bHas) return -1;
+      if (!aHas && bHas) return 1;
+      if (aHas && bHas) {
+        const aCode = a.supCode ?? '';
+        const bCode = b.supCode ?? '';
+        if (!aCode && bCode) return 1;
+        if (aCode && !bCode) return -1;
+        const cmp = aCode.localeCompare(bCode, 'id', { numeric: true, sensitivity: 'base' });
+        if (cmp !== 0) return cmp;
+      }
+      return a.idx - b.idx;
+    })
+    .map((entry) => entry.teacher);
+}
+
 export function addMinutesToTime(hhmm: string, minutesToAdd: number): string {
   const [h, m] = (hhmm || '09:00').split(':').map(Number);
   if (isNaN(h) || isNaN(m)) return hhmm;

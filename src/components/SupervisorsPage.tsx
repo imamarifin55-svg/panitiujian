@@ -17,6 +17,7 @@ import {
   generateId,
   parseDelimitedSupervisors,
   sortSupervisorsByCode,
+  sortTeachersBySupervisorCode,
 } from '../utils/formatters';
 
 interface SupervisorsPageProps {
@@ -120,9 +121,11 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
 
       addedCount = added.length;
       if (added.length === 0) return prev;
+      const nextSupervisors = sortSupervisorsByCode([...prev.supervisors, ...added]);
       return {
         ...prev,
-        supervisors: sortSupervisorsByCode([...prev.supervisors, ...added]),
+        supervisors: nextSupervisors,
+        teachers: sortTeachersBySupervisorCode(prev.teachers ?? [], nextSupervisors),
       };
     });
 
@@ -145,10 +148,14 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
       nip: nip.trim() || '-',
       ...(subject.trim() ? { subject: subject.trim() } : {}),
     };
-    onUpdate((prev) => ({
-      ...prev,
-      supervisors: sortSupervisorsByCode([...prev.supervisors, item]),
-    }));
+    onUpdate((prev) => {
+      const nextSupervisors = sortSupervisorsByCode([...prev.supervisors, item]);
+      return {
+        ...prev,
+        supervisors: nextSupervisors,
+        teachers: sortTeachersBySupervisorCode(prev.teachers ?? [], nextSupervisors),
+      };
+    });
     setCode('');
     setName('');
     setNip('');
@@ -165,34 +172,46 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
       nip: p.nip,
       code: p.code || String(startIdx + i + 1).padStart(2, '0'),
     }));
-    onUpdate((prev) => ({
-      ...prev,
-      supervisors: sortSupervisorsByCode([...prev.supervisors, ...added]),
-    }));
+    onUpdate((prev) => {
+      const nextSupervisors = sortSupervisorsByCode([...prev.supervisors, ...added]);
+      return {
+        ...prev,
+        supervisors: nextSupervisors,
+        teachers: sortTeachersBySupervisorCode(prev.teachers ?? [], nextSupervisors),
+      };
+    });
     setBulkText('');
     setShowBulk(false);
   };
 
   const handleSaveEdit = () => {
     if (!editDraft) return;
-    onUpdate((prev) => ({
-      ...prev,
-      supervisors: sortSupervisorsByCode(
+    onUpdate((prev) => {
+      const nextSupervisors = sortSupervisorsByCode(
         prev.supervisors.map((s) => (s.id === editDraft.id ? editDraft : s))
-      ),
-    }));
+      );
+      return {
+        ...prev,
+        supervisors: nextSupervisors,
+        teachers: sortTeachersBySupervisorCode(prev.teachers ?? [], nextSupervisors),
+      };
+    });
     setEditingId(null);
     setEditDraft(null);
   };
 
   const handleAutoRecode = () => {
-    onUpdate((prev) => ({
-      ...prev,
-      supervisors: sortSupervisorsByCode(prev.supervisors).map((s, idx) => ({
+    onUpdate((prev) => {
+      const nextSupervisors = sortSupervisorsByCode(prev.supervisors).map((s, idx) => ({
         ...s,
         code: String(idx + 1).padStart(2, '0'),
-      })),
-    }));
+      }));
+      return {
+        ...prev,
+        supervisors: nextSupervisors,
+        teachers: sortTeachersBySupervisorCode(prev.teachers ?? [], nextSupervisors),
+      };
+    });
   };
 
   const handleDelete = (id: string) => {
