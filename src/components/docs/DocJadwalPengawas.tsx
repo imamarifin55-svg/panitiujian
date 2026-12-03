@@ -9,6 +9,7 @@ import {
   formatDateIndo,
   getAssignmentKey,
   sortSchedules,
+  sortSupervisorsByCode,
 } from '../../utils/formatters';
 
 interface DocJadwalPengawasProps {
@@ -36,6 +37,10 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
   const [shortRoomLabel, setShortRoomLabel] = useState(true);
   const [showBreak, setShowBreak] = useState(true);
   const sortedSchedules = useMemo(() => sortSchedules(data.schedules), [data.schedules]);
+  const sortedSupervisors = useMemo(
+    () => sortSupervisorsByCode(data.supervisors),
+    [data.supervisors]
+  );
   const conflicts = useMemo(
     () => detectSupervisorConflicts(sortedSchedules, data.rooms, data.supervisorAssignments),
     [sortedSchedules, data.rooms, data.supervisorAssignments]
@@ -138,6 +143,18 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
     : manyRooms
     ? 'text-[8.5px]'
     : 'text-[9.5px]';
+
+  const legendColCount = isLandscape ? 4 : 3;
+  const legendColumns = useMemo(() => {
+    if (sortedSupervisors.length === 0) return [];
+    const cols: (typeof sortedSupervisors)[] = [];
+    const perCol = Math.ceil(sortedSupervisors.length / legendColCount);
+    for (let c = 0; c < legendColCount; c += 1) {
+      const slice = sortedSupervisors.slice(c * perCol, (c + 1) * perCol);
+      if (slice.length > 0) cols.push(slice);
+    }
+    return cols;
+  }, [sortedSupervisors, legendColCount]);
 
   const chairPerson =
     data.committee.find((c) => c.role.toLowerCase().includes('ketua')) ?? data.committee[1];
@@ -385,7 +402,7 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
                                 aria-label={`Pengawas ${room.name} ${sch.subject}`}
                               >
                                 <option value="">-</option>
-                                {data.supervisors.map((s) => (
+                                {sortedSupervisors.map((s) => (
                                   <option key={s.id} value={s.id}>
                                     {s.code}
                                   </option>
@@ -411,16 +428,20 @@ export const DocJadwalPengawas: React.FC<DocJadwalPengawasProps> = ({ data, onUp
               KETERANGAN KODE PENGAWAS RUANG{shortRoomLabel ? ' (R = RUANG UJIAN)' : ''}:
             </p>
             <div
-              className={`grid gap-x-3 gap-y-0.5 text-[9px] border border-black p-2 ${
+              className={`grid gap-x-4 gap-y-2 text-[9px] border border-black p-2 ${
                 isLandscape
                   ? 'grid-cols-2 sm:grid-cols-4 print:grid-cols-4'
                   : 'grid-cols-2 sm:grid-cols-3 print:grid-cols-3'
               }`}
             >
-              {data.supervisors.map((sup) => (
-                <div key={sup.id} className="flex gap-1 min-w-0">
-                  <span className="font-mono-nums font-bold w-5 shrink-0">{sup.code}.</span>
-                  <span className="truncate">{sup.name}</span>
+              {legendColumns.map((col, colIdx) => (
+                <div key={`legend-col-${colIdx}`} className="flex flex-col gap-0.5 min-w-0">
+                  {col.map((sup) => (
+                    <div key={sup.id} className="flex gap-1 min-w-0">
+                      <span className="font-mono-nums font-bold w-5 shrink-0">{sup.code}.</span>
+                      <span className="truncate">{sup.name}</span>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>

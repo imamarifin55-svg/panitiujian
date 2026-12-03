@@ -7,6 +7,7 @@ import {
   getAssignmentKey,
   getUniqueScheduleDates,
   sortSchedules,
+  sortSupervisorsByCode,
 } from '../../utils/formatters';
 
 interface DocDaftarHadirPengawasProps {
@@ -15,6 +16,10 @@ interface DocDaftarHadirPengawasProps {
 
 export const DocDaftarHadirPengawas: React.FC<DocDaftarHadirPengawasProps> = ({ data }) => {
   const examDays = useMemo(() => getUniqueScheduleDates(data.schedules), [data.schedules]);
+  const sortedSupervisors = useMemo(
+    () => sortSupervisorsByCode(data.supervisors),
+    [data.supervisors]
+  );
   const [layoutMode, setLayoutMode] = useState<'per-ruang' | 'rekap-pengawas' | 'per-sesi'>('per-ruang');
   const [selectedDay, setSelectedDay] = useState<string>('ALL');
 
@@ -137,7 +142,7 @@ export const DocDaftarHadirPengawas: React.FC<DocDaftarHadirPengawasProps> = ({ 
                 </tr>
               </thead>
               <tbody>
-                {data.supervisors.length === 0 ? (
+                {sortedSupervisors.length === 0 ? (
                   <tr>
                     <td
                       colSpan={3 + Math.max(1, examDays.length)}
@@ -147,7 +152,7 @@ export const DocDaftarHadirPengawas: React.FC<DocDaftarHadirPengawasProps> = ({ 
                     </td>
                   </tr>
                 ) : (
-                  data.supervisors.map((sup, idx) => (
+                  sortedSupervisors.map((sup, idx) => (
                     <tr key={sup.id}>
                       <td className="border border-black py-2 px-1.5 text-center">{idx + 1}</td>
                       <td className="border border-black py-2 px-1.5 text-center font-mono-nums font-bold">

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Printer, SlidersHorizontal } from 'lucide-react';
 import { ExamAppData } from '../../types/exam';
 import { KopSurat } from '../KopSurat';
-import { formatDateIndo } from '../../utils/formatters';
+import { formatDateIndo, sortSupervisorsByCode } from '../../utils/formatters';
 
 interface DocSKPanitiaProps {
   data: ExamAppData;
@@ -351,7 +351,7 @@ export const DocSKPanitia: React.FC<DocSKPanitiaProps> = ({ data, onUpdate }) =>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.supervisors.map((s, idx) => (
+                  {sortSupervisorsByCode(data.supervisors).map((s, idx) => (
                     <tr key={s.id}>
                       <td className="border border-black py-1 px-2 text-center">{idx + 1}</td>
                       <td className="border border-black py-1 px-2 text-center font-semibold">{s.code}</td>

@@ -13,7 +13,11 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { ExamAppData, NavSection, Supervisor } from '../types/exam';
-import { generateId, parseDelimitedSupervisors } from '../utils/formatters';
+import {
+  generateId,
+  parseDelimitedSupervisors,
+  sortSupervisorsByCode,
+} from '../utils/formatters';
 
 interface SupervisorsPageProps {
   data: ExamAppData;
@@ -38,6 +42,10 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
   const [pickerNotice, setPickerNotice] = useState<string | null>(null);
 
   const teachers = data.teachers ?? [];
+  const sortedSupervisors = useMemo(
+    () => sortSupervisorsByCode(data.supervisors),
+    [data.supervisors]
+  );
   const nextCode = String(data.supervisors.length + 1).padStart(2, '0');
 
   const existingSupervisorCodeByName = useMemo(() => {
@@ -114,7 +122,7 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
       if (added.length === 0) return prev;
       return {
         ...prev,
-        supervisors: [...prev.supervisors, ...added],
+        supervisors: sortSupervisorsByCode([...prev.supervisors, ...added]),
       };
     });
 
@@ -137,7 +145,10 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
       nip: nip.trim() || '-',
       ...(subject.trim() ? { subject: subject.trim() } : {}),
     };
-    onUpdate((prev) => ({ ...prev, supervisors: [...prev.supervisors, item] }));
+    onUpdate((prev) => ({
+      ...prev,
+      supervisors: sortSupervisorsByCode([...prev.supervisors, item]),
+    }));
     setCode('');
     setName('');
     setNip('');
@@ -154,15 +165,30 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
       nip: p.nip,
       code: p.code || String(startIdx + i + 1).padStart(2, '0'),
     }));
-    onUpdate((prev) => ({ ...prev, supervisors: [...prev.supervisors, ...added] }));
+    onUpdate((prev) => ({
+      ...prev,
+      supervisors: sortSupervisorsByCode([...prev.supervisors, ...added]),
+    }));
     setBulkText('');
     setShowBulk(false);
+  };
+
+  const handleSaveEdit = () => {
+    if (!editDraft) return;
+    onUpdate((prev) => ({
+      ...prev,
+      supervisors: sortSupervisorsByCode(
+        prev.supervisors.map((s) => (s.id === editDraft.id ? editDraft : s))
+      ),
+    }));
+    setEditingId(null);
+    setEditDraft(null);
   };
 
   const handleAutoRecode = () => {
     onUpdate((prev) => ({
       ...prev,
-      supervisors: prev.supervisors.map((s, idx) => ({
+      supervisors: sortSupervisorsByCode(prev.supervisors).map((s, idx) => ({
         ...s,
         code: String(idx + 1).padStart(2, '0'),
       })),
@@ -206,8 +232,9 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
             type="button"
             onClick={handleAutoRecode}
             className="px-3 py-2 text-xs font-medium text-[#0A2E73] bg-white border border-blue-200 rounded-lg hover:bg-blue-50 whitespace-nowrap cursor-pointer"
+            title="Menomori ulang kode seluruh pengawas menjadi 01, 02, 03..."
           >
-            Urutkan Kode (01, 02...)
+            Penomoran Ulang Kode (01, 02...)
           </button>
           <button
             type="button"
@@ -458,12 +485,15 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
       </form>
 
       <div className="bg-white border border-blue-200/80 rounded-xl shadow-sm overflow-hidden">
-        <div className="px-5 py-3.5 bg-[#F5F9FF]/80 border-b border-blue-100">
+        <div className="px-5 py-3.5 bg-[#F5F9FF]/80 border-b border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <span className="text-sm font-semibold text-[#07225A]">
-            Daftar Pengawas ({data.supervisors.length} Guru)
+            Daftar Pengawas ({sortedSupervisors.length} Guru)
+          </span>
+          <span className="text-[11px] text-slate-600">
+            Klik angka kode atau ikon pensil untuk mengubah kode DUK — daftar otomatis tersusun urut setelah disimpan.
           </span>
         </div>
-        {data.supervisors.length === 0 ? (
+        {sortedSupervisors.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
             Belum ada data pengawas. Pilih guru dari Data Pokok Guru atau tambahkan pengawas di atas.
           </div>
@@ -472,7 +502,7 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[#F2F7FF] border-b border-blue-100 text-xs font-semibold text-[#0A2E73]">
-                  <th className="py-2.5 px-4 w-20">Kode</th>
+                  <th className="py-2.5 px-4 w-24">Kode</th>
                   <th className="py-2.5 px-4">Nama Lengkap</th>
                   <th className="py-2.5 px-4">NIP / NUPTK</th>
                   <th className="py-2.5 px-4">Mata Pelajaran</th>
@@ -480,20 +510,41 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
-                {data.supervisors.map((sup) => {
+                {sortedSupervisors.map((sup) => {
                   const isEditing = editingId === sup.id && editDraft;
+                  const handleEditKeyDown = (e: React.KeyboardEvent) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleSaveEdit();
+                    } else if (e.key === 'Escape') {
+                      setEditingId(null);
+                      setEditDraft(null);
+                    }
+                  };
                   return (
                     <tr key={sup.id} className="hover:bg-slate-50/60">
                       <td className="py-2.5 px-4 font-mono-nums font-semibold text-blue-900">
                         {isEditing ? (
                           <input
                             type="text"
+                            autoFocus
                             value={editDraft.code}
                             onChange={(e) => setEditDraft({ ...editDraft, code: e.target.value })}
-                            className="w-16 px-2 py-1 text-xs border border-slate-300 rounded"
+                            onKeyDown={handleEditKeyDown}
+                            className="w-16 px-2 py-1 text-xs border border-blue-400 rounded bg-white focus:outline-none"
                           />
                         ) : (
-                          sup.code
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(sup.id);
+                              setEditDraft({ ...sup });
+                            }}
+                            className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 border border-blue-200/70 font-mono-nums font-bold text-blue-900 cursor-pointer"
+                            title="Klik untuk ubah kode pengawas"
+                          >
+                            {sup.code}
+                          </button>
                         )}
                       </td>
                       <td className="py-2.5 px-4 font-medium text-slate-900">
@@ -502,6 +553,7 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
                             type="text"
                             value={editDraft.name}
                             onChange={(e) => setEditDraft({ ...editDraft, name: e.target.value })}
+                            onKeyDown={handleEditKeyDown}
                             className="w-full px-2 py-1 text-sm border border-slate-300 rounded"
                           />
                         ) : (
@@ -514,6 +566,7 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
                             type="text"
                             value={editDraft.nip}
                             onChange={(e) => setEditDraft({ ...editDraft, nip: e.target.value })}
+                            onKeyDown={handleEditKeyDown}
                             className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
                           />
                         ) : (
@@ -528,6 +581,7 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
                             onChange={(e) =>
                               setEditDraft({ ...editDraft, subject: e.target.value })
                             }
+                            onKeyDown={handleEditKeyDown}
                             className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
                           />
                         ) : (
@@ -539,17 +593,9 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => {
-                                onUpdate((prev) => ({
-                                  ...prev,
-                                  supervisors: prev.supervisors.map((s) =>
-                                    s.id === editDraft.id ? editDraft : s
-                                  ),
-                                }));
-                                setEditingId(null);
-                                setEditDraft(null);
-                              }}
+                              onClick={handleSaveEdit}
                               className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded cursor-pointer"
+                              title="Simpan & Urutkan"
                             >
                               <Check className="w-4 h-4" />
                             </button>
@@ -560,6 +606,7 @@ export const SupervisorsPage: React.FC<SupervisorsPageProps> = ({ data, onUpdate
                                 setEditDraft(null);
                               }}
                               className="p-1.5 text-slate-500 hover:bg-slate-100 rounded cursor-pointer"
+                              title="Batal"
                             >
                               <X className="w-4 h-4" />
                             </button>

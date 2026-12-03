@@ -54,6 +54,18 @@ export function sortSchedules(schedules: ExamScheduleItem[]): ExamScheduleItem[]
   });
 }
 
+export function sortSupervisorsByCode(supervisors: Supervisor[]): Supervisor[] {
+  return [...supervisors].sort((a, b) => {
+    const aCode = (a.code ?? '').trim();
+    const bCode = (b.code ?? '').trim();
+    if (!aCode && bCode) return 1;
+    if (aCode && !bCode) return -1;
+    const cmp = aCode.localeCompare(bCode, 'id', { numeric: true, sensitivity: 'base' });
+    if (cmp !== 0) return cmp;
+    return a.name.localeCompare(b.name, 'id', { sensitivity: 'base' });
+  });
+}
+
 export function addMinutesToTime(hhmm: string, minutesToAdd: number): string {
   const [h, m] = (hhmm || '09:00').split(':').map(Number);
   if (isNaN(h) || isNaN(m)) return hhmm;
@@ -115,22 +127,25 @@ export function autoAssignSupervisors(
     return {};
   }
   const sorted = sortSchedules(schedules);
+  const orderedSupervisors = sortSupervisorsByCode(supervisors);
   const result: Record<string, string> = {};
   const dutyCount: Record<string, number> = {};
-  supervisors.forEach((s) => {
+  orderedSupervisors.forEach((s) => {
     dutyCount[s.id] = 0;
   });
 
   sorted.forEach((sch, schIndex) => {
     const usedInSession = new Set<string>();
     rooms.forEach((room, roomIndex) => {
-      const candidates = [...supervisors]
+      const candidates = [...orderedSupervisors]
         .filter((s) => !usedInSession.has(s.id))
         .sort((a, b) => {
           const diff = (dutyCount[a.id] ?? 0) - (dutyCount[b.id] ?? 0);
           if (diff !== 0) return diff;
-          const aRot = (supervisors.indexOf(a) + schIndex + roomIndex) % supervisors.length;
-          const bRot = (supervisors.indexOf(b) + schIndex + roomIndex) % supervisors.length;
+          const aRot =
+            (orderedSupervisors.indexOf(a) + schIndex + roomIndex) % orderedSupervisors.length;
+          const bRot =
+            (orderedSupervisors.indexOf(b) + schIndex + roomIndex) % orderedSupervisors.length;
           return aRot - bRot;
         });
 

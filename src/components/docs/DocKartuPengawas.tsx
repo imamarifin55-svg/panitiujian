@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { ExamAppData } from '../../types/exam';
 import { PrincipalSignatureStamp, SchoolEmblemSVG, CardLogoWatermark } from '../KopSurat';
-import { formatDateIndo } from '../../utils/formatters';
+import { formatDateIndo, sortSupervisorsByCode } from '../../utils/formatters';
 
 interface DocKartuPengawasProps {
   data: ExamAppData;
@@ -59,6 +59,11 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
     return map;
   }, [data.rooms, data.supervisorAssignments]);
 
+  const sortedSupervisors = useMemo(
+    () => sortSupervisorsByCode(data.supervisors),
+    [data.supervisors]
+  );
+
   const cardsPerPage =
     cardSize === 'portrait-b2'
       ? 4
@@ -67,9 +72,9 @@ export const DocKartuPengawas: React.FC<DocKartuPengawasProps> = ({ data }) => {
       : cardSize === 'portrait-ktp'
       ? 9
       : 8;
-  const pages: typeof data.supervisors[] = [];
-  for (let i = 0; i < data.supervisors.length; i += cardsPerPage) {
-    pages.push(data.supervisors.slice(i, i + cardsPerPage));
+  const pages: typeof sortedSupervisors[] = [];
+  for (let i = 0; i < sortedSupervisors.length; i += cardsPerPage) {
+    pages.push(sortedSupervisors.slice(i, i + cardsPerPage));
   }
   if (pages.length === 0) pages.push([]);
 
