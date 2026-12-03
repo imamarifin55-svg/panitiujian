@@ -368,6 +368,7 @@ function buildStudentPayload(uid: string, item: Student, idx: number) {
     name: clampRequiredStr(item.name, 150, 'Peserta Didik'),
     className: clampRequiredStr(item.className, 30, '7.1'),
     gender: (item.gender === 'P' ? 'P' : 'L') as 'L' | 'P',
+    religion: clampStr(item.religion ?? '', 40, ''),
     roomId: item.roomId ? sanitizeId(item.roomId, 'room', 0) : '',
     seatNumber,
     sortOrder: idx,
@@ -456,6 +457,7 @@ export function normalizeExamDataForCloud(data: ExamAppData): ExamAppData {
     return {
       ...s,
       id: cleanId,
+      ...(s.religion?.trim() ? { religion: s.religion.trim() } : {}),
       roomId: s.roomId ? roomIdMap.get(s.roomId) ?? sanitizeId(s.roomId, 'room', 0) : '',
     };
   });
@@ -1349,6 +1351,9 @@ function mapStudentDoc(d: DocumentData): Student {
     name: String(d.name ?? ''),
     className: String(d.className ?? '7.1'),
     gender: d.gender === 'P' ? 'P' : 'L',
+    ...(typeof d.religion === 'string' && d.religion.trim()
+      ? { religion: d.religion.trim() }
+      : {}),
     roomId: String(d.roomId ?? ''),
     seatNumber: typeof d.seatNumber === 'number' ? d.seatNumber : 0,
   };

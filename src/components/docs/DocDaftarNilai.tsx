@@ -1,15 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { Printer, Download, Save, Check, BookOpen } from 'lucide-react';
+import { Printer, Download, Save, Check, BookOpen, Users } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { ExamAppData, NavSection, SubjectTeacherAssignment } from '../../types/exam';
+import { ExamAppData, NavSection, Student, SubjectTeacherAssignment } from '../../types/exam';
 import { KopSurat } from '../KopSurat';
-import { formatDateIndo, sortSchedules } from '../../utils/formatters';
+import { STANDARD_RELIGIONS, formatDateIndo, sortSchedules } from '../../utils/formatters';
 
 interface DocDaftarNilaiProps {
   data: ExamAppData;
   onUpdate: (updater: (prev: ExamAppData) => ExamAppData) => void;
   onSave: () => void;
   onNavigate?: (section: NavSection) => void;
+}
+
+const UNSPECIFIED_RELIGION = 'Belum Diisi';
+
+function isReligionSubject(subject: string): boolean {
+  const lower = subject.trim().toLowerCase();
+  return lower.includes('agama') || /\b(pai|pak|pabp|pah|pab|pakh)\b/i.test(lower);
 }
 
 function findSubjectTeacher(
@@ -35,6 +42,20 @@ function findSubjectTeacher(
   return matchingSubject.find((a) => a.classes.length === 0);
 }
 
+interface DaftarNilaiSheet {
+  key: string;
+  shortKey: string;
+  subject: string;
+  rombel?: string;
+  scheduleDate: string;
+  titleLabel: string;
+  titleValue: string;
+  students: Student[];
+  isReligionSheet: boolean;
+  religionLabel: string;
+  showReligionColumn: boolean;
+}
+
 export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
   data,
   onUpdate,
@@ -54,12 +75,37 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
     return Array.from(set);
   }, [sortedSchedules, data.subjects]);
 
+  const availableReligions = useMemo(() => {
+    const standardOrder = [...STANDARD_RELIGIONS] as string[];
+    const present = new Set<string>();
+    data.students.forEach((s) => {
+      const rel = s.religion?.trim();
+      if (rel) present.add(rel);
+    });
+    const combined = Array.from(new Set([...standardOrder, ...present]));
+    return combined.sort((a, b) => {
+      const ia = standardOrder.indexOf(a);
+      const ib = standardOrder.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b, 'id');
+    });
+  }, [data.students]);
+
+  const missingReligionCount = useMemo(
+    () => data.students.filter((s) => !s.religion?.trim()).length,
+    [data.students]
+  );
+
   const [groupBy, setGroupBy] = useState<'rombel' | 'room'>('rombel');
   const [selectedRombel, setSelectedRombel] = useState<string>('ALL');
   const [selectedRoomId, setSelectedRoomId] = useState<string>('ALL');
   const [selectedSubject, setSelectedSubject] = useState<string>(
     sortedSchedules[0]?.subject ?? 'ALL'
   );
+  // 'split' = pisah otomatis per agama, 'whole' = utuh 1 kelas, atau nama agama spesifik
+  const [religionMode, setReligionMode] = useState<string>('split');
   const [teacherName, setTeacherName] = useState<string>('');
   const [teacherNip, setTeacherNip] = useState<string>('');
   const [savedFeedback, setSavedFeedback] = useState(false);
@@ -96,6 +142,11 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
     return [effectiveSubject];
   }, [effectiveSubject, subjects]);
 
+  const hasReligionInTarget = useMemo(
+    () => targetSubjects.some(isReligionSubject),
+    [targetSubjects]
+  );
+
   const scheduleBySubject = useMemo(() => {
     const map: Record<string, (typeof sortedSchedules)[number]> = {};
     sortedSchedules.forEach((s) => {
@@ -106,7 +157,119 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
     return map;
   }, [sortedSchedules]);
 
-  const sheets = useMemo(() => {
+  const sheets = useMemo<DaftarNilaiSheet[]>(() => {
+    const standardOrder = [...STANDARD_RELIGIONS] as string[];
+    const isSingleSelection =
+      groupBy === 'rombel' ? selectedRombel !== 'ALL' : selectedRoomId !== 'ALL';
+
+    const buildSheetsForUnit = (
+      unitKey: string,
+      unitShort: string,
+      titleLabel: string,
+      titleValue: string,
+      rombel: string | undefined,
+      students: Student[]
+    ): DaftarNilaiSheet[] => {
+      return targetSubjects.flatMap((subj) => {
+        const scheduleDate = scheduleBySubject[subj]?.date ?? data.exam.startDate;
+        const religionSubj = isReligionSubject(subj);
+
+        if (!religionSubj || religionMode === 'whole') {
+          return [
+            {
+              key: `${unitKey}__${subj}`,
+              shortKey: `${unitShort}_${subj}`,
+              subject: subj,
+              rombel,
+              scheduleDate,
+              titleLabel,
+              titleValue,
+              students,
+              isReligionSheet: religionSubj,
+              religionLabel: religionSubj ? 'Semua Agama (Utuh 1 Kelas)' : '',
+              showReligionColumn: religionSubj,
+            },
+          ];
+        }
+
+        if (religionMode === 'split') {
+          if (students.length === 0) {
+            return [
+              {
+                key: `${unitKey}__${subj}__empty`,
+                shortKey: `${unitShort}_${subj}`,
+                subject: subj,
+                rombel,
+                scheduleDate,
+                titleLabel,
+                titleValue,
+                students: [],
+                isReligionSheet: true,
+                religionLabel: 'Semua Agama',
+                showReligionColumn: false,
+              },
+            ];
+          }
+
+          const grouped = new Map<string, Student[]>();
+          students.forEach((stu) => {
+            const rel = stu.religion?.trim() || UNSPECIFIED_RELIGION;
+            const list = grouped.get(rel);
+            if (list) list.push(stu);
+            else grouped.set(rel, [stu]);
+          });
+
+          const sortedKeys = Array.from(grouped.keys()).sort((a, b) => {
+            if (a === UNSPECIFIED_RELIGION) return 1;
+            if (b === UNSPECIFIED_RELIGION) return -1;
+            const ia = standardOrder.indexOf(a);
+            const ib = standardOrder.indexOf(b);
+            if (ia !== -1 && ib !== -1) return ia - ib;
+            if (ia !== -1) return -1;
+            if (ib !== -1) return 1;
+            return a.localeCompare(b, 'id');
+          });
+
+          return sortedKeys.map((relName) => ({
+            key: `${unitKey}__${subj}__${relName}`,
+            shortKey: `${unitShort}_Agama_${relName}`,
+            subject: subj,
+            rombel,
+            scheduleDate,
+            titleLabel,
+            titleValue,
+            students: grouped.get(relName) ?? [],
+            isReligionSheet: true,
+            religionLabel: relName,
+            showReligionColumn: false,
+          }));
+        }
+
+        // Specific religion filter
+        const filtered = students.filter(
+          (stu) => (stu.religion?.trim() || '').toLowerCase() === religionMode.toLowerCase()
+        );
+        if (filtered.length === 0 && !isSingleSelection) {
+          return [];
+        }
+        return [
+          {
+            key: `${unitKey}__${subj}__${religionMode}`,
+            shortKey: `${unitShort}_Agama_${religionMode}`,
+            subject: subj,
+            rombel,
+            scheduleDate,
+            titleLabel,
+            titleValue,
+            students: filtered,
+            isReligionSheet: true,
+            religionLabel: religionMode,
+            showReligionColumn: false,
+          },
+        ];
+      });
+    };
+
     if (groupBy === 'rombel') {
       const targetRombels =
         selectedRombel === 'ALL'
@@ -116,18 +279,10 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
         const students = data.students
           .filter((s) => s.className === rb)
           .sort((a, b) => a.name.localeCompare(b.name));
-        return targetSubjects.map((subj) => ({
-          key: `${rb}__${subj}`,
-          shortKey: `${rb}_${subj}`,
-          subject: subj,
-          rombel: rb,
-          scheduleDate: scheduleBySubject[subj]?.date ?? data.exam.startDate,
-          titleLabel: 'Kelas / Rombel',
-          titleValue: rb,
-          students,
-        }));
+        return buildSheetsForUnit(rb, rb, 'Kelas / Rombel', rb, rb, students);
       });
     }
+
     const targetRooms =
       selectedRoomId === 'ALL'
         ? data.rooms
@@ -145,22 +300,21 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
           : data.rombels.find((rb) =>
               room.location.toLowerCase().includes(rb.toLowerCase())
             );
-      return targetSubjects.map((subj) => ({
-        key: `${room.id}__${subj}`,
-        shortKey: `${room.code || room.name}_${subj}`,
-        subject: subj,
-        rombel: roomRombel,
-        scheduleDate: scheduleBySubject[subj]?.date ?? data.exam.startDate,
-        titleLabel: 'Ruang Ujian',
-        titleValue: `${room.name} (${room.location})`,
-        students,
-      }));
+      return buildSheetsForUnit(
+        room.id,
+        room.code || room.name,
+        'Ruang Ujian',
+        `${room.name} (${room.location})`,
+        roomRombel,
+        students
+      );
     });
   }, [
     groupBy,
     selectedRombel,
     selectedRoomId,
     targetSubjects,
+    religionMode,
     scheduleBySubject,
     data.rombels,
     data.rooms,
@@ -169,6 +323,7 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
   ]);
 
   const handleExportExcel = () => {
+    if (sheets.length === 0) return;
     const wb = XLSX.utils.book_new();
     const usedNames = new Set<string>();
     sheets.forEach((sheet, idx) => {
@@ -182,22 +337,35 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
           'Nama Peserta Didik': stu.name,
           Rombel: stu.className,
           'L/P': stu.gender,
+          ...(sheet.isReligionSheet ? { Agama: stu.religion || '-' } : {}),
           Nilai: num,
           Keterangan: '',
         };
       });
       const ws = XLSX.utils.json_to_sheet(rows);
-      ws['!cols'] = [
-        { wch: 5 },
-        { wch: 16 },
-        { wch: 14 },
-        { wch: 30 },
-        { wch: 10 },
-        { wch: 6 },
-        { wch: 10 },
-        { wch: 16 },
-      ];
-      let baseName =
+      ws['!cols'] = sheet.isReligionSheet
+        ? [
+            { wch: 5 },
+            { wch: 16 },
+            { wch: 14 },
+            { wch: 30 },
+            { wch: 10 },
+            { wch: 6 },
+            { wch: 13 },
+            { wch: 10 },
+            { wch: 16 },
+          ]
+        : [
+            { wch: 5 },
+            { wch: 16 },
+            { wch: 14 },
+            { wch: 30 },
+            { wch: 10 },
+            { wch: 6 },
+            { wch: 10 },
+            { wch: 16 },
+          ];
+      const baseName =
         sheet.shortKey.replace(/[\\/?*[\]:]/g, '-').slice(0, 27) || `Nilai_${idx + 1}`;
       let safeName = baseName;
       let suffix = 2;
@@ -212,7 +380,11 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
       effectiveSubject === 'ALL'
         ? 'Semua_Mapel'
         : effectiveSubject.replace(/\s+/g, '_');
-    XLSX.writeFile(wb, `Daftar_Nilai_${fileLabel}.xlsx`);
+    const religionSuffix =
+      hasReligionInTarget && religionMode !== 'whole'
+        ? `_${religionMode === 'split' ? 'Per_Agama' : religionMode.replace(/\s+/g, '_')}`
+        : '';
+    XLSX.writeFile(wb, `Daftar_Nilai_${fileLabel}${religionSuffix}.xlsx`);
   };
 
   const paperClass = data.exam.paperSize === 'F4' ? 'paper-sheet paper-sheet-f4' : 'paper-sheet';
@@ -225,7 +397,7 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
           <div>
             <h1 className="text-base font-bold text-slate-900">10. Daftar Nilai Siswa</h1>
             <p className="text-xs text-slate-500">
-              Cetak per Rombel (7.1–9.4) atau per Ruang Ujian, termasuk opsi Semua Mapel. Nilai dapat langsung diketik di tabel atau dicetak kosong.
+              Cetak per Rombel (7.1–9.4) atau per Ruang Ujian, termasuk opsi Semua Mapel &amp; pemisahan otomatis per Agama untuk Pendidikan Agama.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -249,7 +421,8 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
             <button
               type="button"
               onClick={handleExportExcel}
-              className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              disabled={sheets.length === 0}
+              className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" /> Ekspor Excel (.xlsx)
             </button>
@@ -351,13 +524,56 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
             />
           </div>
         </div>
+
+        {/* Mode Pendidikan Agama */}
+        {hasReligionInTarget && (
+          <div className="pt-2 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-blue-50/70 border border-blue-200/80 rounded-lg px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-xs font-semibold text-[#0A2E73]">
+                Mode Pendidikan Agama:
+              </span>
+              <select
+                value={religionMode}
+                onChange={(e) => setReligionMode(e.target.value)}
+                className="px-2.5 py-1.5 text-xs font-medium border border-blue-300 rounded-lg bg-white text-slate-800"
+              >
+                <option value="split">Pisah Khusus per Agama (Otomatis dari Data Siswa)</option>
+                <option value="whole">Utuh 1 Kelas (Semua Agama Digabung)</option>
+                {availableReligions.map((rel) => (
+                  <option key={rel} value={rel}>
+                    Khusus Agama {rel}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {missingReligionCount > 0 && (
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-amber-800">
+                <span>
+                  {missingReligionCount} siswa belum memiliki kolom Agama (silakan lengkapi atau unggah ulang Excel dengan kolom Agama).
+                </span>
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('rooms-students')}
+                    className="px-2.5 py-1 font-semibold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded-md inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Users className="w-3 h-3" /> Lengkapi Data Siswa
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Printable Sheets */}
       <div className="overflow-x-auto pb-4 space-y-6">
         {sheets.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-12 text-center text-sm text-slate-500">
-            Belum ada data rombel atau ruang yang dipilih.
+            {hasReligionInTarget && religionMode !== 'split' && religionMode !== 'whole'
+              ? `Tidak ditemukan peserta beragama ${religionMode} pada filter kelas/ruang yang dipilih.`
+              : 'Belum ada data rombel atau ruang yang dipilih.'}
           </div>
         ) : (
           sheets.map((sheet, sIdx) => {
@@ -381,6 +597,8 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
             const avg = hasAnyScore ? (sum / numericScores.length).toFixed(1) : '';
             const max = hasAnyScore ? Math.max(...numericScores) : '';
             const min = hasAnyScore ? Math.min(...numericScores) : '';
+            const totalCols = sheet.showReligionColumn ? 9 : 8;
+            const summaryCols = sheet.showReligionColumn ? 7 : 6;
 
             return (
               <div
@@ -424,6 +642,14 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
                     <span className="w-32 shrink-0">Tanggal Ujian</span>
                     <span>: {formatDateIndo(sheet.scheduleDate)}</span>
                   </div>
+                  {sheet.isReligionSheet && (
+                    <div className="flex col-span-2">
+                      <span className="w-32 shrink-0">Agama</span>
+                      <span>
+                        : <strong>{sheet.religionLabel}</strong>
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Grades Table */}
@@ -436,6 +662,9 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
                       <th className="border border-black py-1.5 px-2 text-left">Nama Peserta Didik</th>
                       <th className="border border-black py-1.5 px-1.5 w-14 text-center">Rombel</th>
                       <th className="border border-black py-1.5 px-1.5 w-10 text-center">L/P</th>
+                      {sheet.showReligionColumn && (
+                        <th className="border border-black py-1.5 px-2 w-20 text-center">Agama</th>
+                      )}
                       <th className="border border-black py-1.5 px-2 w-20 text-center">Nilai</th>
                       <th className="border border-black py-1.5 px-2 w-28 text-center">Keterangan</th>
                     </tr>
@@ -443,8 +672,12 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
                   <tbody>
                     {sheet.students.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="border border-black py-6 text-center italic">
-                          Belum ada peserta pada {sheet.titleValue}.
+                        <td colSpan={totalCols} className="border border-black py-6 text-center italic">
+                          {sheet.isReligionSheet &&
+                          religionMode !== 'split' &&
+                          religionMode !== 'whole'
+                            ? `Tidak ada peserta beragama ${sheet.religionLabel} pada ${sheet.titleValue}.`
+                            : `Belum ada peserta pada ${sheet.titleValue}.`}
                         </td>
                       </tr>
                     ) : (
@@ -471,6 +704,11 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
                             <td className="border border-black py-1.5 px-1.5 text-center">
                               {stu.gender}
                             </td>
+                            {sheet.showReligionColumn && (
+                              <td className="border border-black py-1.5 px-2 text-center text-[10px]">
+                                {stu.religion || '-'}
+                              </td>
+                            )}
                             <td className="border border-black py-1 px-1.5 text-center font-mono-nums">
                               <input
                                 type="number"
@@ -494,7 +732,7 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
                     {sheet.students.length > 0 && (
                       <>
                         <tr className="bg-slate-50 font-semibold">
-                          <td colSpan={6} className="border border-black py-1.5 px-2 text-right">
+                          <td colSpan={summaryCols} className="border border-black py-1.5 px-2 text-right">
                             Nilai Rata-rata Kelas
                           </td>
                           <td className="border border-black py-1.5 px-2 text-center font-mono-nums">
@@ -503,7 +741,7 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
                           <td className="border border-black py-1.5 px-2" />
                         </tr>
                         <tr className="bg-slate-50">
-                          <td colSpan={6} className="border border-black py-1 px-2 text-right">
+                          <td colSpan={summaryCols} className="border border-black py-1 px-2 text-right">
                             Nilai Tertinggi / Terendah
                           </td>
                           <td className="border border-black py-1 px-2 text-center font-mono-nums">

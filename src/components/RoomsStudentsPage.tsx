@@ -14,6 +14,7 @@ import {
 import { ExamAppData, ExamRoom, Student } from '../types/exam';
 import { DEFAULT_ROMBELS } from '../data/defaultData';
 import {
+  STANDARD_RELIGIONS,
   autoDistributeByRombelRoom,
   autoDistributeMixedAllGrades,
   autoDistributeMixedTwoGroups,
@@ -23,6 +24,7 @@ import {
   extractGradeLevel,
   findMatchingRoomForRombel,
   generateId,
+  normalizeReligionName,
   parseStudentExcelFile,
 } from '../utils/formatters';
 
@@ -51,6 +53,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
   const [stuName, setStuName] = useState('');
   const [stuClass, setStuClass] = useState(data.rombels[0] ?? '7.1');
   const [stuGender, setStuGender] = useState<'L' | 'P'>('L');
+  const [stuReligion, setStuReligion] = useState<string>('Islam');
   const [stuRoomId, setStuRoomId] = useState(data.rooms[0]?.id ?? '');
 
   // Excel import & room distribution panel
@@ -138,7 +141,8 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
           s.name.toLowerCase().includes(q) ||
           s.participantNumber.toLowerCase().includes(q) ||
           s.nisn.toLowerCase().includes(q) ||
-          s.className.toLowerCase().includes(q);
+          s.className.toLowerCase().includes(q) ||
+          (s.religion ?? '').toLowerCase().includes(q);
         return matchRoom && matchRombel && matchQuery;
       })
       .sort((a, b) => {
@@ -251,12 +255,14 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
     const seq = String(data.students.length + 1).padStart(3, '0');
     const cleanPrefix = data.exam.participantNumberPrefix.trim() || '12-13-025';
 
+    const normalizedReligion = normalizeReligionName(stuReligion);
     const newStudent: Student = {
       id: generateId('stu'),
       nisn: stuNisn.trim() || '-',
       name: stuName.trim(),
       className: chosenRombel,
       gender: stuGender,
+      ...(normalizedReligion ? { religion: normalizedReligion } : {}),
       roomId: targetRoomId,
       seatNumber: existingInRoom + 1,
       participantNumber: `${cleanPrefix}-${seq}`,
@@ -280,7 +286,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
       const { students: parsed, detectedRombels } = parseStudentExcelFile(buffer, data.rombels);
       if (parsed.length === 0) {
         showNotice(
-          'Tidak ditemukan baris siswa yang valid di file Excel. Pastikan menggunakan template dengan kolom NISN, Nama Lengkap, Rombel, L/P.'
+          'Tidak ditemukan baris siswa yang valid di file Excel. Pastikan menggunakan template dengan kolom NISN, Nama Lengkap, Rombel, L/P, Agama.'
         );
         return;
       }
@@ -291,6 +297,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
         name: p.name,
         className: p.className,
         gender: p.gender,
+        ...(p.religion ? { religion: p.religion } : {}),
         roomId: data.rooms[0]?.id ?? '',
         seatNumber: idx + 1,
         participantNumber: '',
@@ -789,7 +796,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                     Impor Data Peserta dari File Excel (.xlsx / .xls)
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Siswa akan otomatis ditempatkan ke masing-masing Rombel sesuai kolom <strong>Rombel</strong> di file Excel Anda.
+                    Siswa akan otomatis ditempatkan ke masing-masing Rombel sesuai kolom <strong>Rombel</strong> serta membaca kolom <strong>Agama</strong> untuk Daftar Nilai Pendidikan Agama.
                   </p>
                 </div>
                 <button
@@ -1035,8 +1042,8 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
 
           {/* Add Single Student */}
           <form onSubmit={handleAddStudent} className="bg-white border border-slate-200 rounded-xl p-4">
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-2">
+            <div className="flex flex-wrap gap-3 items-end">
+              <div className="w-full sm:w-32">
                 <label className="block text-xs font-medium text-slate-700 mb-1">NIS / NISN</label>
                 <input
                   type="text"
@@ -1046,7 +1053,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                   className="w-full px-3 py-1.5 text-sm font-mono-nums border border-slate-300 rounded-lg"
                 />
               </div>
-              <div className="sm:col-span-4">
+              <div className="flex-1 min-w-[200px]">
                 <label className="block text-xs font-medium text-slate-700 mb-1">Nama Lengkap Siswa</label>
                 <input
                   type="text"
@@ -1057,7 +1064,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                   className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-lg"
                 />
               </div>
-              <div className="sm:col-span-2">
+              <div className="w-28">
                 <label className="block text-xs font-medium text-slate-700 mb-1">Rombel</label>
                 <select
                   value={stuClass}
@@ -1078,7 +1085,7 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                   ))}
                 </select>
               </div>
-              <div className="sm:col-span-1">
+              <div className="w-20">
                 <label className="block text-xs font-medium text-slate-700 mb-1">L/P</label>
                 <select
                   value={stuGender}
@@ -1089,28 +1096,41 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                   <option value="P">P</option>
                 </select>
               </div>
-              <div className="sm:col-span-3 flex gap-2">
-                <div className="flex-1">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Ruang</label>
-                  <select
-                    value={stuRoomId}
-                    onChange={(e) => setStuRoomId(e.target.value)}
-                    className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
-                  >
-                    {data.rooms.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <button
-                  type="submit"
-                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm inline-flex items-center gap-1 self-end h-[34px] whitespace-nowrap cursor-pointer"
+              <div className="w-32">
+                <label className="block text-xs font-medium text-slate-700 mb-1">Agama</label>
+                <select
+                  value={stuReligion}
+                  onChange={(e) => setStuReligion(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
                 >
-                  <Plus className="w-3.5 h-3.5 text-amber-300" /> Tambah
-                </button>
+                  <option value="">-- Belum Diisi --</option>
+                  {STANDARD_RELIGIONS.map((ag) => (
+                    <option key={ag} value={ag}>
+                      {ag}
+                    </option>
+                  ))}
+                </select>
               </div>
+              <div className="w-36">
+                <label className="block text-xs font-medium text-slate-700 mb-1">Ruang</label>
+                <select
+                  value={stuRoomId}
+                  onChange={(e) => setStuRoomId(e.target.value)}
+                  className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg bg-white"
+                >
+                  {data.rooms.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-[#07225A] to-[#1346AD] hover:from-[#051842] hover:to-[#0C3B8E] rounded-lg shadow-sm inline-flex items-center gap-1 h-[34px] whitespace-nowrap cursor-pointer shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5 text-amber-300" /> Tambah
+              </button>
             </div>
           </form>
 
@@ -1131,104 +1151,142 @@ export const RoomsStudentsPage: React.FC<RoomsStudentsPageProps> = ({ data, onUp
                       <th className="py-2.5 px-3">Nama Peserta</th>
                       <th className="py-2.5 px-3">Rombel</th>
                       <th className="py-2.5 px-3 text-center">L/P</th>
+                      <th className="py-2.5 px-3">Agama</th>
                       <th className="py-2.5 px-3">Ruang Ujian</th>
                       <th className="py-2.5 px-3 w-14 text-right">Hapus</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
-                    {filteredStudents.map((stu, idx) => (
-                      <tr key={stu.id} className="hover:bg-slate-50/60">
-                        <td className="py-2 px-3 text-center font-mono-nums text-xs text-slate-500">
-                          {idx + 1}
-                        </td>
-                        <td className="py-2 px-3">
-                          <input
-                            type="text"
-                            value={stu.participantNumber}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              onUpdate((prev) => ({
-                                ...prev,
-                                students: prev.students.map((s) =>
-                                  s.id === stu.id ? { ...s, participantNumber: val } : s
-                                ),
-                              }));
-                            }}
-                            className="w-32 px-2 py-1 text-xs font-mono-nums border border-slate-200 rounded"
-                          />
-                        </td>
-                        <td className="py-2 px-3 font-mono-nums text-xs text-slate-600">{stu.nisn}</td>
-                        <td className="py-2 px-3 font-medium text-slate-900">{stu.name}</td>
-                        <td className="py-2 px-3">
-                          <select
-                            value={stu.className}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              const matched = findMatchingRoomForRombel(
-                                val,
-                                data.rombels,
-                                data.rooms
-                              );
-                              onUpdate((prev) => ({
-                                ...prev,
-                                students: prev.students.map((s) =>
-                                  s.id === stu.id
-                                    ? {
-                                        ...s,
-                                        className: val,
-                                        roomId: matched ? matched.id : s.roomId,
-                                      }
-                                    : s
-                                ),
-                              }));
-                            }}
-                            className="px-2 py-1 text-xs border border-slate-200 rounded bg-white"
-                          >
-                            {!data.rombels.includes(stu.className) && (
-                              <option value={stu.className}>{stu.className}</option>
-                            )}
-                            {data.rombels.map((rb) => (
-                              <option key={rb} value={rb}>
-                                {rb}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-2 px-3 text-center text-xs text-slate-600">{stu.gender}</td>
-                        <td className="py-2 px-3">
-                          <select
-                            value={stu.roomId}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              onUpdate((prev) => ({
-                                ...prev,
-                                students: prev.students.map((s) =>
-                                  s.id === stu.id ? { ...s, roomId: val } : s
-                                ),
-                              }));
-                            }}
-                            className="px-2 py-1 text-xs border border-slate-200 rounded bg-white"
-                          >
-                            <option value="">-- Pilih Ruang --</option>
-                            {data.rooms.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.name}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="py-2 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteStudent(stu.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded"
-                            title="Hapus peserta"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredStudents.map((stu, idx) => {
+                      const currentRel = stu.religion ?? '';
+                      const isCustomRel =
+                        currentRel !== '' &&
+                        !STANDARD_RELIGIONS.includes(
+                          currentRel as (typeof STANDARD_RELIGIONS)[number]
+                        );
+                      return (
+                        <tr key={stu.id} className="hover:bg-slate-50/60">
+                          <td className="py-2 px-3 text-center font-mono-nums text-xs text-slate-500">
+                            {idx + 1}
+                          </td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="text"
+                              value={stu.participantNumber}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                onUpdate((prev) => ({
+                                  ...prev,
+                                  students: prev.students.map((s) =>
+                                    s.id === stu.id ? { ...s, participantNumber: val } : s
+                                  ),
+                                }));
+                              }}
+                              className="w-32 px-2 py-1 text-xs font-mono-nums border border-slate-200 rounded"
+                            />
+                          </td>
+                          <td className="py-2 px-3 font-mono-nums text-xs text-slate-600">{stu.nisn}</td>
+                          <td className="py-2 px-3 font-medium text-slate-900">{stu.name}</td>
+                          <td className="py-2 px-3">
+                            <select
+                              value={stu.className}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const matched = findMatchingRoomForRombel(
+                                  val,
+                                  data.rombels,
+                                  data.rooms
+                                );
+                                onUpdate((prev) => ({
+                                  ...prev,
+                                  students: prev.students.map((s) =>
+                                    s.id === stu.id
+                                      ? {
+                                          ...s,
+                                          className: val,
+                                          roomId: matched ? matched.id : s.roomId,
+                                        }
+                                      : s
+                                  ),
+                                }));
+                              }}
+                              className="px-2 py-1 text-xs border border-slate-200 rounded bg-white"
+                            >
+                              {!data.rombels.includes(stu.className) && (
+                                <option value={stu.className}>{stu.className}</option>
+                              )}
+                              {data.rombels.map((rb) => (
+                                <option key={rb} value={rb}>
+                                  {rb}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-2 px-3 text-center text-xs text-slate-600">{stu.gender}</td>
+                          <td className="py-2 px-3">
+                            <select
+                              value={currentRel}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                onUpdate((prev) => ({
+                                  ...prev,
+                                  students: prev.students.map((s) =>
+                                    s.id === stu.id
+                                      ? { ...s, religion: val || undefined }
+                                      : s
+                                  ),
+                                }));
+                              }}
+                              className={`px-2 py-1 text-xs border rounded bg-white ${
+                                currentRel
+                                  ? 'border-slate-200 text-slate-800'
+                                  : 'border-amber-300 text-amber-700 bg-amber-50/50'
+                              }`}
+                            >
+                              <option value="">-- Pilih Agama --</option>
+                              {isCustomRel && <option value={currentRel}>{currentRel}</option>}
+                              {STANDARD_RELIGIONS.map((ag) => (
+                                <option key={ag} value={ag}>
+                                  {ag}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-2 px-3">
+                            <select
+                              value={stu.roomId}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                onUpdate((prev) => ({
+                                  ...prev,
+                                  students: prev.students.map((s) =>
+                                    s.id === stu.id ? { ...s, roomId: val } : s
+                                  ),
+                                }));
+                              }}
+                              className="px-2 py-1 text-xs border border-slate-200 rounded bg-white"
+                            >
+                              <option value="">-- Pilih Ruang --</option>
+                              {data.rooms.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="py-2 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteStudent(stu.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 rounded"
+                              title="Hapus peserta"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

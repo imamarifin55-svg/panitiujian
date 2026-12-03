@@ -102,6 +102,7 @@ export interface Student {
   name: string;
   className: string;
   gender: 'L' | 'P';
+  religion?: string;
   roomId: string;
   seatNumber: number;
 }

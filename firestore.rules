@@ -267,7 +267,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'ownerId', 'participantNumber', 'nisn', 'name',
-          'className', 'gender', 'roomId', 'seatNumber',
+          'className', 'gender', 'religion', 'roomId', 'seatNumber',
           'sortOrder', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
@@ -277,6 +277,7 @@ service cloud.firestore {
         && isValidStr(data.name, 1, 150)
         && isValidStr(data.className, 1, 30)
         && data.gender in ['L', 'P']
+        && (!('religion' in data) || isValidStr(data.religion, 0, 40))
         && isValidStr(data.roomId, 0, 128)
         && data.seatNumber is number && data.seatNumber >= 0
         && data.sortOrder is number && data.sortOrder >= 0
@@ -709,7 +710,7 @@ service cloud.firestore {
           && existing().ownerId == workspaceId
           && isWorkspaceAuthorized(workspaceId)
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'participantNumber', 'nisn', 'name', 'className', 'gender',
+            'participantNumber', 'nisn', 'name', 'className', 'gender', 'religion',
             'roomId', 'seatNumber', 'sortOrder', 'updatedAt'
           ]);
 

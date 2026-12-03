@@ -472,12 +472,82 @@ export function autoDistributeMixedAllGrades(
   return finalizeRoomAssignments(buckets, rooms, prefix);
 }
 
+export const STANDARD_RELIGIONS = [
+  'Islam',
+  'Kristen',
+  'Katolik',
+  'Hindu',
+  'Buddha',
+  'Konghucu',
+] as const;
+
+export function normalizeReligionName(raw: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (!cleaned || cleaned === '-') return '';
+  const lower = cleaned.toLowerCase();
+  if (lower === 'islam' || lower === 'muslim' || lower === 'isl') return 'Islam';
+  if (
+    lower === 'kristen' ||
+    lower === 'protestan' ||
+    lower === 'kristen protestan' ||
+    lower === 'kris'
+  ) {
+    return 'Kristen';
+  }
+  if (
+    lower === 'katolik' ||
+    lower === 'khatolik' ||
+    lower === 'katholik' ||
+    lower === 'kristen katolik'
+  ) {
+    return 'Katolik';
+  }
+  if (lower === 'hindu') return 'Hindu';
+  if (lower === 'buddha' || lower === 'budha') return 'Buddha';
+  if (lower === 'konghucu' || lower === 'khonghucu' || lower === 'kong hu cu') {
+    return 'Konghucu';
+  }
+  return cleaned
+    .split(' ')
+    .map((part) => (part ? part.charAt(0).toUpperCase() + part.slice(1).toLowerCase() : ''))
+    .join(' ')
+    .slice(0, 40);
+}
+
 export function downloadStudentExcelTemplate(rombels: string[]): void {
   const sampleRows = [
-    { No: 1, NISN: '009124001', 'Nama Lengkap': 'Aditya Pratama Putra', Rombel: rombels[0] ?? '7.1', 'L/P': 'L' },
-    { No: 2, NISN: '009124002', 'Nama Lengkap': 'Aisyah Zahra Ramadhani', Rombel: rombels[1] ?? '7.2', 'L/P': 'P' },
-    { No: 3, NISN: '008124003', 'Nama Lengkap': 'Bagas Saputra Wijaya', Rombel: rombels[4] ?? '8.1', 'L/P': 'L' },
-    { No: 4, NISN: '007124004', 'Nama Lengkap': 'Citra Kirana Dewi', Rombel: rombels[8] ?? '9.1', 'L/P': 'P' },
+    {
+      No: 1,
+      NISN: '009124001',
+      'Nama Lengkap': 'Aditya Pratama Putra',
+      Rombel: rombels[0] ?? '7.1',
+      'L/P': 'L',
+      Agama: 'Islam',
+    },
+    {
+      No: 2,
+      NISN: '009124002',
+      'Nama Lengkap': 'Aisyah Zahra Ramadhani',
+      Rombel: rombels[1] ?? '7.2',
+      'L/P': 'P',
+      Agama: 'Islam',
+    },
+    {
+      No: 3,
+      NISN: '008124003',
+      'Nama Lengkap': 'Bagas Saputra Wijaya',
+      Rombel: rombels[4] ?? '8.1',
+      'L/P': 'L',
+      Agama: 'Kristen',
+    },
+    {
+      No: 4,
+      NISN: '007124004',
+      'Nama Lengkap': 'Citra Kirana Dewi',
+      Rombel: rombels[8] ?? '9.1',
+      'L/P': 'P',
+      Agama: 'Katolik',
+    },
   ];
 
   const wb = XLSX.utils.book_new();
@@ -488,6 +558,7 @@ export function downloadStudentExcelTemplate(rombels: string[]): void {
     { wch: 32 },
     { wch: 12 },
     { wch: 8 },
+    { wch: 14 },
   ];
   // Force text format on Rombel and NISN cells in sample rows
   for (let r = 1; r <= sampleRows.length; r++) {
@@ -509,6 +580,14 @@ export function downloadStudentExcelTemplate(rombels: string[]): void {
   const wsRombel = XLSX.utils.json_to_sheet(rombelRows);
   wsRombel['!cols'] = [{ wch: 6 }, { wch: 16 }, { wch: 12 }];
   XLSX.utils.book_append_sheet(wb, wsRombel, 'Daftar Rombel');
+
+  const religionRows = STANDARD_RELIGIONS.map((ag, idx) => ({
+    No: idx + 1,
+    Agama: ag,
+  }));
+  const wsReligion = XLSX.utils.json_to_sheet(religionRows);
+  wsReligion['!cols'] = [{ wch: 6 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(wb, wsReligion, 'Daftar Agama');
 
   XLSX.writeFile(wb, 'Template_Impor_Peserta_Ujian.xlsx');
 }
@@ -556,6 +635,8 @@ export function parseStudentExcelFile(
     const className = normalizeRombelName(rawRombel, existingRombels);
     const rawGender = (findVal(['l/p', 'jk', 'jenis kelamin', 'kelamin', 'gender']) || 'L').toUpperCase();
     const gender: 'L' | 'P' = rawGender.startsWith('P') || rawGender === 'W' ? 'P' : 'L';
+    const rawReligion = findVal(['agama', 'religion', 'kepercayaan', 'religi']);
+    const religion = normalizeReligionName(rawReligion);
 
     rombelSet.add(className);
     students.push({
@@ -563,6 +644,7 @@ export function parseStudentExcelFile(
       name,
       className,
       gender,
+      ...(religion ? { religion } : {}),
     });
   }
 

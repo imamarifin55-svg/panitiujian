@@ -420,6 +420,10 @@
           "enum": ["L", "P"],
           "maxLength": 2
         },
+        "religion": {
+          "type": "string",
+          "maxLength": 40
+        },
         "roomId": {
           "type": "string",
           "maxLength": 128
