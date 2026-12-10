@@ -555,7 +555,7 @@ export const DocDaftarNilai: React.FC<DocDaftarNilaiProps> = ({
                 {onNavigate && (
                   <button
                     type="button"
-                    onClick={() => onNavigate('rooms-students')}
+                    onClick={() => onNavigate('students')}
                     className="px-2.5 py-1 font-semibold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 rounded-md inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Users className="w-3 h-3" /> Lengkapi Data Siswa

@@ -36,6 +36,7 @@ import { createEmptyExamData, DEFAULT_EXAM_DATA, DEFAULT_ROMBELS } from './data/
 import { OverviewPage } from './components/OverviewPage';
 import { SetupSchoolPage, type WorkspaceCollaborationProps } from './components/SetupSchoolPage';
 import { TeachersPage } from './components/TeachersPage';
+import { StudentsPage } from './components/StudentsPage';
 import { SubjectTeachersPage } from './components/SubjectTeachersPage';
 import { CommitteePage } from './components/CommitteePage';
 import { SupervisorsPage } from './components/SupervisorsPage';
@@ -104,6 +105,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'setup', label: 'Sekolah & Jenis Ujian', icon: Building2, group: 'setup' },
 
   { id: 'teachers', label: 'Data Guru (Pokok)', icon: BookUser, group: 'master' },
+  { id: 'students', label: 'Data Siswa', icon: GraduationCap, group: 'master' },
   { id: 'subject-teachers', label: 'Guru Mata Pelajaran', icon: BookOpen, group: 'master' },
   { id: 'committee', label: 'Data Panitia', icon: Users, group: 'master' },
   { id: 'supervisors', label: 'Data Pengawas', icon: UserCheck, group: 'master' },
@@ -1086,6 +1088,13 @@ export default function App() {
           )}
           {activeSection === 'teachers' && (
             <TeachersPage
+              data={data}
+              onUpdate={updateExamData}
+              onNavigate={handleNavigate}
+            />
+          )}
+          {activeSection === 'students' && (
+            <StudentsPage
               data={data}
               onUpdate={updateExamData}
               onNavigate={handleNavigate}

@@ -176,6 +176,7 @@ export type NavSection =
   | 'overview'
   | 'setup'
   | 'teachers'
+  | 'students'
   | 'subject-teachers'
   | 'committee'
   | 'supervisors'
