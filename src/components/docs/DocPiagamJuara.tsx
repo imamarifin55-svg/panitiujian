@@ -314,7 +314,21 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
 
   const homeroomMap = data.homeroomTeachers ?? {};
 
+  const findHomeroomForRombel = (rombel: string) => {
+    if (!rombel) return undefined;
+    if (homeroomMap[rombel]) return homeroomMap[rombel];
+    const normalized = rombel.trim().toLowerCase();
+    const matchedKey = Object.keys(homeroomMap).find(
+      (k) => k.trim().toLowerCase() === normalized
+    );
+    return matchedKey ? homeroomMap[matchedKey] : undefined;
+  };
+
   const handleHomeroomChange = (rombel: string, field: 'name' | 'nip', value: string) => {
+    if (isFormOpen && formRombel.trim().toLowerCase() === rombel.trim().toLowerCase()) {
+      if (field === 'name') setFormHomeroom(value);
+      else setFormHomeroomNip(value);
+    }
     onUpdate((prev) => {
       const prevMap = prev.homeroomTeachers ?? {};
       const currentEntry = prevMap[rombel] ?? { name: '', nip: '' };
@@ -382,13 +396,14 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
     setFormRank('Juara I');
     setFormAverage('');
     setFormCertNumber(`421.3/${String(nextIdx).padStart(3, '0')}/PIAGAM/${year}`);
-    const defaultHomeroom = homeroomMap[defaultRombel];
+    const defaultHomeroom = findHomeroomForRombel(defaultRombel);
     setFormHomeroom(defaultHomeroom?.name ?? '');
     setFormHomeroomNip(defaultHomeroom?.nip ?? '');
     setIsFormOpen(true);
   };
 
   const openEditForm = (cert: ChampionCertificate) => {
+    const mappedHomeroom = findHomeroomForRombel(cert.className);
     setEditingId(cert.id);
     setFormRombel(cert.className);
     setFormStudentId(cert.studentId ?? '');
@@ -397,8 +412,8 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
     setFormRank(cert.rankLabel);
     setFormAverage(cert.averageScore ?? '');
     setFormCertNumber(cert.certificateNumber);
-    setFormHomeroom(cert.homeroomTeacher ?? '');
-    setFormHomeroomNip(cert.homeroomNip ?? '');
+    setFormHomeroom(cert.homeroomTeacher || mappedHomeroom?.name || '');
+    setFormHomeroomNip(cert.homeroomNip || mappedHomeroom?.nip || '');
     setIsFormOpen(true);
   };
 
@@ -408,6 +423,11 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
     if (stu) {
       setFormStudentName(stu.name);
       setFormNisn(stu.nisn);
+      const mapped = findHomeroomForRombel(stu.className || formRombel);
+      if (mapped) {
+        if (!formHomeroom.trim()) setFormHomeroom(mapped.name ?? '');
+        if (!formHomeroomNip.trim()) setFormHomeroomNip(mapped.nip ?? '');
+      }
     }
   };
 
@@ -1468,8 +1488,12 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
                 <select
                   value={formRombel}
                   onChange={(e) => {
-                    setFormRombel(e.target.value);
+                    const nextRombel = e.target.value;
+                    const mappedHomeroom = findHomeroomForRombel(nextRombel);
+                    setFormRombel(nextRombel);
                     setFormStudentId('');
+                    setFormHomeroom(mappedHomeroom?.name ?? '');
+                    setFormHomeroomNip(mappedHomeroom?.nip ?? '');
                   }}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
                 >
