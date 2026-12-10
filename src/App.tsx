@@ -876,7 +876,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex bg-gradient-to-br from-[#EEF5FF] via-[#F6FAFF] to-[#E4EEFF] text-slate-900">
+    <div className="min-h-screen flex bg-gradient-to-br from-[#EEF5FF] via-[#F6FAFF] to-[#E4EEFF] text-slate-900 print:block print:min-h-0 print:bg-white">
       {/* Desktop Sidebar */}
       <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-gradient-to-b from-[#061E52] via-[#0A2F76] to-[#07225A] text-white border-r border-[#12429C] z-30 shadow-lg">
         <div className="relative h-16 px-5 flex items-center gap-2.5 border-b border-white/10 shrink-0">
@@ -936,7 +936,7 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-64 flex flex-col min-w-0 print:block print:pl-0">
         {/* Top Bar */}
         <header className="no-print sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-blue-200/80 shadow-[0_1px_3px_rgba(7,34,90,0.05)]">
           <div className="h-[3px] w-full bg-gradient-to-r from-[#07225A] via-[#1552BF] to-[#F5B731]" />

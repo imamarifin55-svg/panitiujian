@@ -785,7 +785,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
           }`}
           style={{ backgroundColor: '#FFFFFF' }}
         >
-          <div className="relative min-h-[186mm] flex border border-slate-200 overflow-hidden bg-white">
+          <div className="relative min-h-[201.5mm] print:min-h-[193.5mm] flex border border-slate-200 overflow-hidden bg-white">
             {/* Left Vertical Architectural Spine */}
             <div
               className="w-16 sm:w-20 shrink-0 relative flex flex-col items-center justify-between py-6 text-white overflow-hidden"
@@ -900,7 +900,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
           style={{ backgroundColor: theme.paperBg }}
         >
           <div
-            className="relative min-h-[186mm] flex flex-col justify-between p-4"
+            className="relative min-h-[201.5mm] print:min-h-[193.5mm] flex flex-col justify-between p-4"
             style={{ backgroundColor: theme.paperBg }}
           >
             {/* Thin Architectural Outer Hairline + Gold Corner Brackets */}
@@ -994,7 +994,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
         style={{ backgroundColor: theme.paperBg }}
       >
         <div
-          className="relative min-h-[186mm] flex flex-col justify-between p-2.5 overflow-hidden"
+          className="relative min-h-[201.5mm] print:min-h-[193.5mm] flex flex-col justify-between p-2.5 overflow-hidden"
           style={{
             border: isModernTemplate
               ? `2px solid ${theme.outerBorder}`
@@ -1187,7 +1187,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 print:space-y-0">
       {/* Force A4 Landscape ONLY when DocPiagamJuara is active */}
       <style media="print">{`@page { size: A4 landscape; margin: 8mm; }`}</style>
 
@@ -1700,7 +1700,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
       </div>
 
       {/* Printable Certificates Preview */}
-      <div className="overflow-x-auto pb-6 space-y-6">
+      <div className="overflow-x-auto pb-6 space-y-6 print:overflow-visible print:pb-0 print:space-y-0">
         {filteredCertificates.length === 0 ? (
           <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-3">
             <p className="text-sm text-slate-600">
