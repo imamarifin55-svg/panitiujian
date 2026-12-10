@@ -212,6 +212,12 @@ function sanitizeSchool(school?: Partial<SchoolConfig>): SchoolConfig {
     city: clampStr(s.city ?? base.city, 100),
     principalName: clampStr(s.principalName ?? base.principalName, 150),
     principalNip: clampStr(s.principalNip ?? base.principalNip, 60),
+    ...(typeof s.studentAffairsName === 'string'
+      ? { studentAffairsName: clampStr(s.studentAffairsName, 150, '') }
+      : {}),
+    ...(typeof s.studentAffairsNip === 'string'
+      ? { studentAffairsNip: clampStr(s.studentAffairsNip, 60, '') }
+      : {}),
     logoDataUrl: clampStr(s.logoDataUrl ?? '', 180000),
     pemkabLogoDataUrl: clampStr(s.pemkabLogoDataUrl ?? '', 180000),
     principalSignatureDataUrl: clampStr(s.principalSignatureDataUrl ?? '', 180000),

@@ -300,12 +300,28 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
       c.rankOrPosition.toLowerCase().includes('kesiswaan') ||
       c.role.toLowerCase().includes('kesiswaan')
   );
-  const [studentAffairsName, setStudentAffairsName] = useState(
-    defaultStudentAffairs?.name ?? ''
-  );
-  const [studentAffairsNip, setStudentAffairsNip] = useState(
-    defaultStudentAffairs?.nip ?? ''
-  );
+  const studentAffairsName =
+    data.school.studentAffairsName !== undefined
+      ? data.school.studentAffairsName
+      : defaultStudentAffairs?.name ?? '';
+  const studentAffairsNip =
+    data.school.studentAffairsNip !== undefined
+      ? data.school.studentAffairsNip
+      : defaultStudentAffairs?.nip ?? '';
+
+  const handleStudentAffairsChange = (
+    field: 'studentAffairsName' | 'studentAffairsNip',
+    value: string
+  ) => {
+    const maxLen = field === 'studentAffairsName' ? 150 : 60;
+    onUpdate((prev) => ({
+      ...prev,
+      school: {
+        ...prev.school,
+        [field]: value.slice(0, maxLen),
+      },
+    }));
+  };
   const [awardReasonPrefix, setAwardReasonPrefix] = useState(
     'Atas ketekunan, kedisiplinan, dan prestasi akademik terbaik dengan meraih peringkat:'
   );
@@ -1355,8 +1371,9 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
             </label>
             <input
               type="text"
+              maxLength={150}
               value={studentAffairsName}
-              onChange={(e) => setStudentAffairsName(e.target.value)}
+              onChange={(e) => handleStudentAffairsChange('studentAffairsName', e.target.value)}
               placeholder="Contoh: Drs. Ahmad Suryadi, M.Pd. (kosongkan untuk isi manual)"
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
             />
@@ -1367,8 +1384,9 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
             </label>
             <input
               type="text"
+              maxLength={60}
               value={studentAffairsNip}
-              onChange={(e) => setStudentAffairsNip(e.target.value)}
+              onChange={(e) => handleStudentAffairsChange('studentAffairsNip', e.target.value)}
               placeholder="19790512 200501 1 004"
               className="w-full px-3 py-2 text-xs font-mono-nums border border-slate-300 rounded-lg"
             />

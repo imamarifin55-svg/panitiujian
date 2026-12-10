@@ -977,6 +977,28 @@ export const SetupSchoolPage: React.FC<SetupSchoolPageProps> = ({
                 className="w-full px-3 py-2 text-sm font-mono-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-800/20 focus:border-blue-800"
               />
             </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Nama Wakil Kepala Sekolah (Kesiswaan)</label>
+              <input
+                type="text"
+                maxLength={150}
+                value={data.school.studentAffairsName ?? ''}
+                onChange={(e) => handleSchoolField('studentAffairsName', e.target.value)}
+                placeholder="Opsional — tampil di piagam penghargaan"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-800/20 focus:border-blue-800"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">NIP Wakil Kepala Sekolah (Kesiswaan)</label>
+              <input
+                type="text"
+                maxLength={60}
+                value={data.school.studentAffairsNip ?? ''}
+                onChange={(e) => handleSchoolField('studentAffairsNip', e.target.value)}
+                placeholder="Opsional"
+                className="w-full px-3 py-2 text-sm font-mono-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-800/20 focus:border-blue-800"
+              />
+            </div>
           </div>
         </div>
       </div>

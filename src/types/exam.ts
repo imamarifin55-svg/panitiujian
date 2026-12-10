@@ -20,6 +20,8 @@ export interface SchoolConfig {
   city: string;
   principalName: string;
   principalNip: string;
+  studentAffairsName?: string;
+  studentAffairsNip?: string;
   logoDataUrl: string;
   pemkabLogoDataUrl: string;
   principalSignatureDataUrl: string;

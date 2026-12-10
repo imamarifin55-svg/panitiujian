@@ -14,7 +14,7 @@
         },
         "school": {
           "type": "object",
-          "description": "School header, codes (NSS/NIS/NPSN), principal details, and compressed emblem/signature/stamp data URLs."
+          "description": "School header, codes (NSS/NIS/NPSN), principal and vice-principal (student affairs) details, and compressed emblem/signature/stamp data URLs."
         },
         "exam": {
           "type": "object",
