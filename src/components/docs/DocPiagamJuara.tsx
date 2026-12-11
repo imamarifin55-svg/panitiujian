@@ -295,6 +295,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
   const [showSignatureStamp, setShowSignatureStamp] = useState(true);
   const [showScore, setShowScore] = useState(true);
   const [showCertNumber, setShowCertNumber] = useState(true);
+  const [fullBleedPrint, setFullBleedPrint] = useState(true);
   const defaultStudentAffairs = data.committee.find(
     (c) =>
       c.rankOrPosition.toLowerCase().includes('kesiswaan') ||
@@ -811,20 +812,22 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
       </div>
     );
 
+    const sheetShellClass = fullBleedPrint
+      ? 'paper-sheet-landscape w-[297mm] min-w-[297mm] max-w-[297mm] h-[210mm] border border-slate-200 shadow-sm overflow-hidden print:w-[297mm] print:min-w-0 print:h-[209.5mm] print:border-0 print:shadow-none'
+      : 'paper-sheet-landscape w-[297mm] min-w-[297mm] max-w-[297mm] h-[210mm] p-[5mm] border border-slate-200 shadow-sm overflow-hidden print:w-full print:min-w-0 print:h-[199.5mm] print:p-0 print:border-0 print:shadow-none';
+
     // Special structural layout for Modern Kurikulum Merdeka (Left Geometric Spine)
     if (templateId === 'modern-kurmer') {
       return (
         <div
           key={cert.id}
-          className={`paper-sheet-landscape border border-slate-200 shadow-sm p-3 sm:p-4 font-sans ${
-            !isLast ? 'print-page-break' : ''
-          }`}
+          className={`${sheetShellClass} font-sans ${!isLast ? 'print-page-break' : ''}`}
           style={{ backgroundColor: '#FFFFFF' }}
         >
-          <div className="relative min-h-[201.5mm] print:min-h-[193.5mm] flex border border-slate-200 overflow-hidden bg-white">
+          <div className="relative w-full h-full flex overflow-hidden bg-white">
             {/* Left Vertical Architectural Spine */}
             <div
-              className="w-16 sm:w-20 shrink-0 relative flex flex-col items-center justify-between py-6 text-white overflow-hidden"
+              className="w-20 shrink-0 relative flex flex-col items-center justify-between py-7 text-white overflow-hidden"
               style={{
                 background: `linear-gradient(180deg, ${theme.primaryHex} 0%, ${theme.secondaryHex} 100%)`,
               }}
@@ -852,7 +855,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
             </div>
 
             {/* Right Main Content Area */}
-            <div className="relative flex-1 flex flex-col justify-between px-8 sm:px-10 py-6 overflow-hidden">
+            <div className="relative flex-1 flex flex-col justify-between px-10 py-7 overflow-hidden">
               <ModernDotPatternSVG id={`dots-kurmer-${cert.id}`} color="#0284C7" />
               {WatermarkLayer}
               {SchoolHeaderBlock}
@@ -930,17 +933,15 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
       return (
         <div
           key={cert.id}
-          className={`paper-sheet-landscape border border-slate-200 shadow-sm p-3 sm:p-4 font-sans ${
-            !isLast ? 'print-page-break' : ''
-          }`}
+          className={`${sheetShellClass} font-sans ${!isLast ? 'print-page-break' : ''}`}
           style={{ backgroundColor: theme.paperBg }}
         >
           <div
-            className="relative min-h-[201.5mm] print:min-h-[193.5mm] flex flex-col justify-between p-4"
+            className="relative w-full h-full flex flex-col justify-between p-[5mm]"
             style={{ backgroundColor: theme.paperBg }}
           >
             {/* Thin Architectural Outer Hairline + Gold Corner Brackets */}
-            <div className="relative flex-1 flex flex-col justify-between px-8 sm:px-12 py-6 border border-slate-300 overflow-hidden">
+            <div className="relative flex-1 flex flex-col justify-between px-10 py-6 border border-slate-300 overflow-hidden">
               {/* Architectural Corner L-Brackets */}
               <span className="absolute top-2.5 left-2.5 w-8 h-8 border-t-4 border-l-4 border-amber-700" />
               <span className="absolute top-2.5 right-2.5 w-8 h-8 border-t-4 border-r-4 border-amber-700" />
@@ -1024,21 +1025,23 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
     return (
       <div
         key={cert.id}
-        className={`paper-sheet-landscape border border-slate-200 shadow-sm p-3 sm:p-4 ${
+        className={`${sheetShellClass} ${
           isModernTemplate ? 'font-sans' : 'font-doc'
         } ${!isLast ? 'print-page-break' : ''}`}
         style={{ backgroundColor: theme.paperBg }}
       >
         <div
-          className="relative min-h-[201.5mm] print:min-h-[193.5mm] flex flex-col justify-between p-2.5 overflow-hidden"
-          style={{
-            border: isModernTemplate
-              ? `2px solid ${theme.outerBorder}`
-              : `4px solid ${theme.outerBorder}`,
-            backgroundColor: theme.paperBg,
-          }}
+          className="relative w-full h-full flex flex-col justify-between p-[4mm] overflow-hidden"
+          style={{ backgroundColor: theme.paperBg }}
         >
-          {/* Modern Executive Diagonal Ribbons */}
+          {isModernTemplate && (
+            <ModernDotPatternSVG
+              id={`dots-${templateId}-${cert.id}`}
+              color={theme.secondaryHex}
+            />
+          )}
+
+          {/* Modern Executive Full-Bleed Diagonal Ribbons */}
           {templateId === 'modern-executive' && (
             <>
               <ModernDiagonalCornerSVG
@@ -1055,7 +1058,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
             </>
           )}
 
-          {/* Modern Emerald Layered Corner Waves */}
+          {/* Modern Emerald Full-Bleed Layered Corner Waves */}
           {templateId === 'modern-emerald' && (
             <>
               <ModernEmeraldWaveSVG
@@ -1072,150 +1075,153 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
             </>
           )}
 
-          {/* Inner Frame */}
+          {/* Outer Frame */}
           <div
-            className="relative flex-1 flex flex-col justify-between px-8 sm:px-12 py-6 overflow-hidden"
+            className="relative z-10 flex-1 flex flex-col justify-between p-2.5 overflow-hidden"
             style={{
-              border: `1.5px solid ${theme.innerBorder}`,
+              border: isModernTemplate
+                ? `2px solid ${theme.outerBorder}`
+                : `4px solid ${theme.outerBorder}`,
             }}
           >
-            {isModernTemplate && (
-              <ModernDotPatternSVG
-                id={`dots-${templateId}-${cert.id}`}
-                color={theme.secondaryHex}
-              />
-            )}
-
-            {/* Classic Corner Ornaments */}
-            {(templateId === 'classic-smp' || templateId === 'royal-prestasi') && (
-              <>
-                <CornerClassicSVG
-                  color={theme.outerBorder}
-                  accent={theme.innerBorder}
-                  positionClass="top-0 left-0"
-                />
-                <CornerClassicSVG
-                  color={theme.outerBorder}
-                  accent={theme.innerBorder}
-                  positionClass="top-0 right-0 rotate-90"
-                />
-                <CornerClassicSVG
-                  color={theme.outerBorder}
-                  accent={theme.innerBorder}
-                  positionClass="bottom-0 right-0 rotate-180"
-                />
-                <CornerClassicSVG
-                  color={theme.outerBorder}
-                  accent={theme.innerBorder}
-                  positionClass="bottom-0 left-0 -rotate-90"
-                />
-              </>
-            )}
-
-            {WatermarkLayer}
-            {SchoolHeaderBlock}
-
-            {/* Center Body */}
-            <div className="relative z-10 text-center my-auto py-3 space-y-2.5">
-              <div>
-                <h1
-                  className={`${
-                    isModernTemplate ? 'font-display font-extrabold' : 'font-bold'
-                  } text-3xl sm:text-4xl uppercase tracking-[0.16em]`}
-                  style={{ color: theme.titleColor }}
-                >
-                  PIAGAM PENGHARGAAN
-                </h1>
-                {showCertNumber && (
-                  <p className="text-[11px] font-mono-nums text-slate-600 mt-1">
-                    Nomor: {cert.certificateNumber}
-                  </p>
-                )}
-                <div className="flex items-center justify-center gap-3 mt-2">
-                  <span
-                    className="h-px w-20"
-                    style={{ backgroundColor: theme.accentColor }}
+            {/* Inner Frame */}
+            <div
+              className="relative flex-1 flex flex-col justify-between px-10 py-6 overflow-hidden"
+              style={{
+                border: `1.5px solid ${theme.innerBorder}`,
+              }}
+            >
+              {/* Classic Corner Ornaments */}
+              {(templateId === 'classic-smp' || templateId === 'royal-prestasi') && (
+                <>
+                  <CornerClassicSVG
+                    color={theme.outerBorder}
+                    accent={theme.innerBorder}
+                    positionClass="top-0 left-0"
                   />
-                  <span
-                    className={`px-3.5 py-0.5 text-[10px] font-bold uppercase tracking-widest rounded-sm ${theme.ribbonBg}`}
+                  <CornerClassicSVG
+                    color={theme.outerBorder}
+                    accent={theme.innerBorder}
+                    positionClass="top-0 right-0 rotate-90"
+                  />
+                  <CornerClassicSVG
+                    color={theme.outerBorder}
+                    accent={theme.innerBorder}
+                    positionClass="bottom-0 right-0 rotate-180"
+                  />
+                  <CornerClassicSVG
+                    color={theme.outerBorder}
+                    accent={theme.innerBorder}
+                    positionClass="bottom-0 left-0 -rotate-90"
+                  />
+                </>
+              )}
+
+              {WatermarkLayer}
+              {SchoolHeaderBlock}
+
+              {/* Center Body */}
+              <div className="relative z-10 text-center my-auto py-3 space-y-2.5">
+                <div>
+                  <h1
+                    className={`${
+                      isModernTemplate ? 'font-display font-extrabold' : 'font-bold'
+                    } text-3xl sm:text-4xl uppercase tracking-[0.16em]`}
+                    style={{ color: theme.titleColor }}
                   >
-                    PRESTASI AKADEMIK PESERTA DIDIK SMP
-                  </span>
-                  <span
-                    className="h-px w-20"
-                    style={{ backgroundColor: theme.accentColor }}
-                  />
+                    PIAGAM PENGHARGAAN
+                  </h1>
+                  {showCertNumber && (
+                    <p className="text-[11px] font-mono-nums text-slate-600 mt-1">
+                      Nomor: {cert.certificateNumber}
+                    </p>
+                  )}
+                  <div className="flex items-center justify-center gap-3 mt-2">
+                    <span
+                      className="h-px w-20"
+                      style={{ backgroundColor: theme.accentColor }}
+                    />
+                    <span
+                      className={`px-3.5 py-0.5 text-[10px] font-bold uppercase tracking-widest rounded-sm ${theme.ribbonBg}`}
+                    >
+                      PRESTASI AKADEMIK PESERTA DIDIK SMP
+                    </span>
+                    <span
+                      className="h-px w-20"
+                      style={{ backgroundColor: theme.accentColor }}
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <p className="text-xs sm:text-sm text-slate-700 pt-1">
-                Kepala {data.school.schoolName} dengan bangga memberikan penghargaan kepada:
-              </p>
-
-              {/* Student Name */}
-              <div className="py-1">
-                <p
-                  className={`font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide inline-block px-8 pb-1 border-b-2 ${
-                    templateId === 'modern-emerald' ? 'bg-emerald-50/70 rounded-t-lg pt-1' : ''
-                  }`}
-                  style={{
-                    color: theme.nameColor,
-                    borderColor: theme.accentColor,
-                  }}
-                >
-                  {cert.studentName}
+                <p className="text-xs sm:text-sm text-slate-700 pt-1">
+                  Kepala {data.school.schoolName} dengan bangga memberikan penghargaan kepada:
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-700 mt-1.5 font-medium">
-                  <span className="font-mono-nums">
-                    NIS / NISN: <strong>{cert.nisn || '-'}</strong>
-                  </span>
-                  <span className="text-slate-400">·</span>
-                  <span>
-                    Kelas / Rombel: <strong>Kelas {cert.className}</strong>
-                  </span>
-                  {showScore && cert.averageScore && (
-                    <>
-                      <span className="text-slate-400">·</span>
-                      <span className="font-mono-nums">
-                        Nilai Rata-rata: <strong>{cert.averageScore}</strong>
-                      </span>
-                    </>
+
+                {/* Student Name */}
+                <div className="py-1">
+                  <p
+                    className={`font-display text-2xl sm:text-3xl font-extrabold uppercase tracking-wide inline-block px-8 pb-1 border-b-2 ${
+                      templateId === 'modern-emerald' ? 'bg-emerald-50/70 rounded-t-lg pt-1' : ''
+                    }`}
+                    style={{
+                      color: theme.nameColor,
+                      borderColor: theme.accentColor,
+                    }}
+                  >
+                    {cert.studentName}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-700 mt-1.5 font-medium">
+                    <span className="font-mono-nums">
+                      NIS / NISN: <strong>{cert.nisn || '-'}</strong>
+                    </span>
+                    <span className="text-slate-400">·</span>
+                    <span>
+                      Kelas / Rombel: <strong>Kelas {cert.className}</strong>
+                    </span>
+                    {showScore && cert.averageScore && (
+                      <>
+                        <span className="text-slate-400">·</span>
+                        <span className="font-mono-nums">
+                          Nilai Rata-rata: <strong>{cert.averageScore}</strong>
+                        </span>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Reason + Rank Medallion */}
+                <p className="text-xs text-slate-700 max-w-2xl mx-auto leading-relaxed">
+                  {awardReasonPrefix}
+                </p>
+
+                <div className="flex flex-col items-center justify-center pt-0.5">
+                  {isModernTemplate ? (
+                    <ModernRankMedallionSVG
+                      rankLabel={cert.rankLabel}
+                      primaryColor={theme.primaryHex}
+                      secondaryColor={theme.secondaryHex}
+                      goldColor={theme.goldHex}
+                    />
+                  ) : (
+                    <LaurelMedalSVG
+                      rankLabel={cert.rankLabel}
+                      primaryColor={theme.primaryHex}
+                      goldColor={theme.goldHex}
+                    />
+                  )}
+                  <p className="text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-900 mt-2">
+                    KELAS {cert.className} · {examPeriodText}
+                  </p>
+                  {cert.customNote && (
+                    <p className="text-[11px] italic text-slate-600 mt-0.5">
+                      {cert.customNote}
+                    </p>
                   )}
                 </div>
               </div>
 
-              {/* Reason + Rank Medallion */}
-              <p className="text-xs text-slate-700 max-w-2xl mx-auto leading-relaxed">
-                {awardReasonPrefix}
-              </p>
-
-              <div className="flex flex-col items-center justify-center pt-0.5">
-                {isModernTemplate ? (
-                  <ModernRankMedallionSVG
-                    rankLabel={cert.rankLabel}
-                    primaryColor={theme.primaryHex}
-                    secondaryColor={theme.secondaryHex}
-                    goldColor={theme.goldHex}
-                  />
-                ) : (
-                  <LaurelMedalSVG
-                    rankLabel={cert.rankLabel}
-                    primaryColor={theme.primaryHex}
-                    goldColor={theme.goldHex}
-                  />
-                )}
-                <p className="text-xs sm:text-[13px] font-bold uppercase tracking-wide text-slate-900 mt-2">
-                  KELAS {cert.className} · {examPeriodText}
-                </p>
-                {cert.customNote && (
-                  <p className="text-[11px] italic text-slate-600 mt-0.5">
-                    {cert.customNote}
-                  </p>
-                )}
-              </div>
+              {SignatureFooter}
             </div>
-
-            {SignatureFooter}
           </div>
         </div>
       </div>
@@ -1225,7 +1231,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
   return (
     <div className="space-y-5 print:space-y-0">
       {/* Force A4 Landscape ONLY when DocPiagamJuara is active */}
-      <style media="print">{`@page { size: A4 landscape; margin: 8mm; }`}</style>
+      <style media="print">{`@page { size: A4 landscape; margin: ${fullBleedPrint ? '0' : '5mm'}; }`}</style>
 
       {/* Toolbar */}
       <div className="no-print bg-white border border-slate-200 rounded-xl p-5 space-y-5">
@@ -1476,6 +1482,15 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
               className="rounded border-slate-300"
             />
             Tampilkan Nomor Piagam
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-[#07225A]">
+            <input
+              type="checkbox"
+              checked={fullBleedPrint}
+              onChange={(e) => setFullBleedPrint(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            Full Kertas A4 (Tanpa Margin Luar)
           </label>
         </div>
 
