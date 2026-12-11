@@ -676,7 +676,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
     const SignatureFooter = (
       <div className="relative z-10 grid grid-cols-3 items-start gap-4 pt-3 text-[10.5px] text-slate-900 leading-snug">
         {/* Left: Wakil Kepala Sekolah Bidang Kesiswaan */}
-        <div className="text-center">
+        <div className="text-center -mt-5">
           <p className="text-slate-700">&nbsp;</p>
           <p className="font-semibold">
             Wakil Kepala Sekolah
@@ -708,7 +708,7 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
         </div>
 
         {/* Right: Wali Kelas */}
-        <div className="text-center">
+        <div className="text-center -mt-5">
           <p>
             {data.school.city}, {formatDateIndo(issueDate)}
           </p>
