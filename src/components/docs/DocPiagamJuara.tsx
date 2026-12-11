@@ -730,32 +730,32 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
 
     const SchoolHeaderBlock = (
       <div className="relative z-10 flex items-center justify-between gap-4 border-b border-slate-200 pb-3">
-        <div className="w-14 h-14 flex items-center justify-center shrink-0">
+        <div className="w-[74px] h-[74px] flex items-center justify-center shrink-0">
           {data.school.pemkabLogoDataUrl ? (
             <img
               src={data.school.pemkabLogoDataUrl}
               alt="Logo Pemkab"
               referrerPolicy="no-referrer"
-              className="w-12 h-12 object-contain mix-blend-multiply"
+              className="w-[70px] h-[70px] object-contain mix-blend-multiply"
             />
           ) : (
-            <PemkabEmblemSVG className="w-12 h-12" />
+            <PemkabEmblemSVG className="w-[70px] h-[70px]" />
           )}
         </div>
 
-        <div className="text-center leading-tight flex-1">
+        <div className="text-center leading-snug flex-1">
           {data.school.institutionHeader && (
-            <p className="text-[9.5px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+            <p className="text-[14px] font-bold uppercase tracking-wide text-slate-800">
               {data.school.institutionHeader}
             </p>
           )}
           {data.school.departmentHeader && (
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-700">
+            <p className="text-[14px] font-bold uppercase tracking-wide text-slate-800">
               {data.school.departmentHeader}
             </p>
           )}
           <h2
-            className="font-display text-base sm:text-lg font-extrabold uppercase tracking-wide mt-0.5"
+            className="font-display text-lg sm:text-xl font-extrabold uppercase tracking-wide mt-0.5"
             style={{ color: theme.titleColor }}
           >
             {data.school.schoolName}
@@ -781,16 +781,16 @@ export const DocPiagamJuara: React.FC<DocPiagamJuaraProps> = ({
           )}
         </div>
 
-        <div className="w-14 h-14 flex items-center justify-center shrink-0">
+        <div className="w-[74px] h-[74px] flex items-center justify-center shrink-0">
           {data.school.logoDataUrl ? (
             <img
               src={data.school.logoDataUrl}
               alt={`Logo ${data.school.schoolName}`}
               referrerPolicy="no-referrer"
-              className="w-12 h-12 object-contain mix-blend-multiply"
+              className="w-[70px] h-[70px] object-contain mix-blend-multiply"
             />
           ) : (
-            <SchoolEmblemSVG className="w-12 h-12" />
+            <SchoolEmblemSVG className="w-[70px] h-[70px]" />
           )}
         </div>
       </div>
